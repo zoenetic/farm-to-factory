@@ -1,5 +1,5 @@
 {
-  description = "Create: Let's Automate — Create machines for the Let's Do mods";
+  description = "Create: Farm to Factory — industrial livestock farming for Create";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -39,7 +39,7 @@
             MINECRAFT_LIBRARY_PATH = pkgs.lib.makeLibraryPath clientLibs;
 
             shellHook = ''
-              echo "Create: Let's Automate — JDK $(java -version 2>&1 | head -1)"
+              echo "Create: Farm to Factory — JDK $(java -version 2>&1 | head -1)"
             '';
           };
         });

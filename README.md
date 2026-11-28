@@ -1,36 +1,26 @@
-# Create: Let's Automate
+# Create: Farm to Factory
 
-Create machines for the [Let's Do](https://modrinth.com/user/Satisfy) mods by Satisfy:
-mince, cut, mix, dry and ferment Let's Do's foods with Create's kinetics, without
-taking away the time those recipes are supposed to cost.
+A [Create](https://modrinth.com/mod/create) add-on about industrial livestock farming for
+Minecraft 1.21.1.
 
-Create is required. Every Let's Do mod is optional — each integration switches on
-only when its mod is present.
+Live animals are moved, penned and sorted with Create's own logistics — belts as races,
+fences as pens. One machine, the stunner, is where an entity becomes an item; everything
+downstream is ordinary Create. Cattle first.
+
+See [docs/design.md](docs/design.md) for the design, and
+[docs/industrial-food-reference.md](docs/industrial-food-reference.md) for the domain this
+draws on.
 
 ## Building
 
-```
-nix develop
-./gradlew build
-```
-
-`nix develop` is the toolchain — JDK 21 and the wrapper's Gradle. CI runs the same shell,
-so a Java difference between here and there cannot happen.
+The dev environment is a Nix flake. With [direnv](https://direnv.net) installed it loads on
+`cd`; otherwise:
 
 ```
-./gradlew :neoforge:runGametest    # GameTests, headless
-./gradlew :neoforge:runClient      # dev client, with Create and Farm & Charm
-./gradlew :neoforge:runData        # regenerate common/src/generated/resources
-./gradlew :neoforge:installDevWorld
+nix develop --command ./gradlew build
 ```
 
-See [dev-world/](dev-world/README.md) for the hand-testing world.
-
-## Credits
-
-The Let's Do mods are by **Satisfy**. This mod references their item and block IDs
-only: no Let's Do textures, models or resource files are copied or redistributed.
-Their code is MIT; their assets are All Rights Reserved.
+Run the game with `:neoforge:runClient`, the tests with `:neoforge:runGametest`.
 
 ## Licence
 

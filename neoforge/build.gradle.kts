@@ -51,15 +51,6 @@ dependencies {
     // Create brings Registrate, Ponder and Flywheel in transitively from its own POM.
     implementation("com.simibubi.create:create-1.21.1:${prop("create_version")}")
 
-    // Dev-runtime only: the Let's Do mods this build tests against. runtimeOnly rather
-    // than implementation so their classes are not on the compile classpath — an
-    // Integration is only allowed to reference them by id, tag and recipe type.
-    // TODO(zoe): add vinery, bakery, candlelight, brewery, meadow, herbalbrews once each
-    // milestone needs it, so `runClient` starts with only what is being worked on.
-    runtimeOnly("maven.modrinth:lets-do-farm-charm:${prop("farm_charm_version")}")
-    runtimeOnly("maven.modrinth:architectury-api:${prop("architectury_version")}")
-    runtimeOnly("maven.modrinth:lets-do-foundation:${prop("lets_do_foundation_version")}")
-
     add(commonGametest.name, dependencies.project(path = commonProject.path, configuration = "commonGametest"))
     add(commonGametestClasses.name, dependencies.project(path = commonProject.path, configuration = "commonGametestClasses"))
     add(commonDatagen.name, dependencies.project(path = commonProject.path, configuration = "commonDatagen"))
