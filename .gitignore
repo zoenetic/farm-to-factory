@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+build/
+build-logic/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+runs/
+run/
+
+common/src/generated/resources/.cache/
+
+# Nix / direnv
+.direnv/
+result
+result-*
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+out/
+
+# OS
+.DS_Store
+
+# Logs
+logs/
+*/logs/

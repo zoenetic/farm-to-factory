@@ -1,0 +1,78 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # The flake is the toolchain: same JDK here as locally, so a CI-only Java
+      # difference cannot happen.
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      # Minecraft, NeoForm's decompile output, NeoForge and Create are a slow first
+      # download, and the NeoForm run is slower still.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Build
+        run: nix develop --command ./gradlew build --no-daemon --stacktrace
+
+      # `build` never prepares the run configurations, so a bad run type only surfaces when
+      # the IDE syncs. This is the cheap equivalent of that sync.
+      - name: Prepare runs
+        run: |
+          nix develop --command ./gradlew --no-daemon --stacktrace \
+            :neoforge:prepareClientRun :neoforge:prepareClient2Run \
+            :neoforge:prepareServerRun :neoforge:prepareGametestRun \
+            :neoforge:prepareDataRun
+
+      # The dev server exits 0 when mod loading fails, so Gradle reports success for a run
+      # in which no test executed at all. The log is the only honest signal.
+      - name: GameTests
+        run: |
+          set -o pipefail
+          nix develop --command ./gradlew :neoforge:runGametest --no-daemon --stacktrace 2>&1 | tee gametest.log
+          if ! grep -q "GAME TESTS COMPLETE" gametest.log; then
+            echo "::error::the game test server never ran the tests"
+            exit 1
+          fi
+          if grep -q "required tests failed" gametest.log; then
+            echo "::error::a required game test failed"
+            exit 1
+          fi
+
+      - name: Upload jars
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: neoforge/build/libs/*.jar
+
+      - name: Upload run logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-logs
+          path: neoforge/runs/**/logs/**
