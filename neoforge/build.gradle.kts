@@ -5,6 +5,8 @@ plugins {
 
 fun prop(name: String): String = project.property(name).toString()
 
+val hostGraphicsPath = "/run/opengl-driver/lib:/usr/lib64:/usr/lib/x86_64-linux-gnu"
+
 repositories {
     maven("https://maven.createmod.net") {
         name = "Create"
@@ -85,6 +87,12 @@ neoForge {
         configureEach {
             systemProperty("neoforge.enabledGameTestNamespaces", prop("mod_namespace"))
             disableIdeRun()
+            environment.put(
+                "LD_LIBRARY_PATH",
+                providers.environmentVariable("MINECRAFT_LIBRARY_PATH")
+                    .map { nixLibraryPath -> "$hostGraphicsPath:$nixLibraryPath" }
+                    .orElse(hostGraphicsPath),
+            )
         }
         create("client") {
             client()

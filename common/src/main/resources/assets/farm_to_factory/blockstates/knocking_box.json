@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "farm_to_factory:block/knocking_box"
+    },
+    "facing=east": {
+      "model": "farm_to_factory:block/knocking_box",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "farm_to_factory:block/knocking_box",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "farm_to_factory:block/knocking_box",
+      "y": 270
+    }
+  }
+}

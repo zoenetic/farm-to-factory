@@ -12,9 +12,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class LoadingTests {
 
-    private static final String TEMPLATE = "test_platform";
-
-    @GameTest(template = TEMPLATE)
+    @GameTest(template = Helpers.TEMPLATE)
     public static void createIsLoaded(GameTestHelper helper) {
         helper.assertTrue(
                 FarmToFactory.platform().isModLoaded(ModIds.CREATE),

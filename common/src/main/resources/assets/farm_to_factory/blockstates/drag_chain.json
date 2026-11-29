@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "farm_to_factory:block/drag_chain"
+    },
+    "facing=east": {
+      "model": "farm_to_factory:block/drag_chain",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "farm_to_factory:block/drag_chain",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "farm_to_factory:block/drag_chain",
+      "y": 270
+    }
+  }
+}

@@ -3,9 +3,9 @@
 A [Create](https://modrinth.com/mod/create) add-on about industrial livestock farming for
 Minecraft 1.21.1.
 
-Live animals are moved, penned and sorted with Create's own logistics — belts as races,
-fences as pens. One machine, the stunner, is where an entity becomes an item; everything
-downstream is ordinary Create. Cattle first.
+One machine, the knocking box, is where a live animal becomes an object. Carcasses travel an
+overhead chain past stations that take the hide, the offal and the blood, then come down onto
+belts for Create's own machinery. Cattle first.
 
 See [docs/design.md](docs/design.md) for the design, and
 [docs/industrial-food-reference.md](docs/industrial-food-reference.md) for the domain this

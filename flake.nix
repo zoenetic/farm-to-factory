@@ -15,7 +15,6 @@
         let
           jdk = pkgs.temurin-bin-21;
           clientLibs = with pkgs; [
-            libGL
             glfw
             openal
             libx11
@@ -36,7 +35,12 @@
             ];
 
             JAVA_HOME = "${jdk}";
-            MINECRAFT_LIBRARY_PATH = pkgs.lib.makeLibraryPath clientLibs;
+            MINECRAFT_LIBRARY_PATH = pkgs.lib.concatStringsSep ":" [
+              (pkgs.lib.makeLibraryPath clientLibs)
+              "/run/opengl-driver/lib"
+              "/usr/lib64"
+              "/usr/lib/x86_64-linux-gnu"
+            ];
 
             shellHook = ''
               echo "Create: Farm to Factory — JDK $(java -version 2>&1 | head -1)"
