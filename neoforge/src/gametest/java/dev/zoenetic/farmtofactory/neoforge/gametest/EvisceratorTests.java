@@ -21,9 +21,10 @@ public class EvisceratorTests {
 
         DragChainBlockEntity chain = (DragChainBlockEntity) helper.getBlockEntity(Helpers.FIRST);
         helper.assertTrue(chain != null, "the chain has no block entity");
+        helper.assertTrue(chain.addHook(), "the chain refused a hook");
         helper.assertTrue(
-                chain.acceptCargo(new ItemStack(FarmToFactoryItems.SKINNED_BEEF_CARCASS.get())),
-                "the chain refused a skinned carcass");
+                chain.load(new ItemStack(FarmToFactoryItems.SKINNED_COW.get())),
+                "the hook refused a skinned carcass");
 
         helper.succeedWhen(() -> {
             StageBlockEntity stage = (StageBlockEntity) helper.getBlockEntity(Helpers.FIRST.below());
@@ -38,7 +39,7 @@ public class EvisceratorTests {
             DragChainBlockEntity held = (DragChainBlockEntity) helper.getBlockEntity(Helpers.FIRST);
             helper.assertTrue(held != null, "the chain has no block entity");
             helper.assertTrue(
-                    held.cargo().is(FarmToFactoryItems.DRESSED_BEEF_CARCASS.get()),
+                    held.load().is(FarmToFactoryItems.DRESSED_COW.get()),
                     "the carcass was not dressed");
         });
     }

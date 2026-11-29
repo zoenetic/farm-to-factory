@@ -41,7 +41,7 @@ public final class KnockingBoxTests {
     @GameTest(template = Helpers.TEMPLATE, timeoutTicks = 400)
     public static void anUnchainedBoxYieldsOrdinaryLoot(GameTestHelper helper) {
         Helpers.placeBoxRig(helper);
-        helper.spawn(EntityType.COW, Helpers.BOX.north());
+        helper.spawn(EntityType.COW, Helpers.BOX.north()).setNoAi(true);
 
         helper.succeedWhen(() -> {
             KnockingBoxBlockEntity box = (KnockingBoxBlockEntity) helper.getBlockEntity(Helpers.BOX);
@@ -61,12 +61,15 @@ public final class KnockingBoxTests {
         Helpers.placeBoxRig(helper);
         helper.setBlock(Helpers.BOX.above(),
                 FarmToFactoryBlocks.DRAG_CHAIN.get().defaultBlockState().setValue(HorizontalKineticBlock.HORIZONTAL_FACING, Direction.EAST));
-        helper.spawn(EntityType.COW, Helpers.BOX.north());
+        DragChainBlockEntity hooked = (DragChainBlockEntity) helper.getBlockEntity(Helpers.BOX.above());
+        helper.assertTrue(hooked != null, "the chain has no block entity");
+        helper.assertTrue(hooked.addHook(), "the chain refused a hook");
+        helper.spawn(EntityType.COW, Helpers.BOX.north()).setNoAi(true);
 
         helper.succeedWhen(() -> {
             DragChainBlockEntity chain = (DragChainBlockEntity) helper.getBlockEntity(Helpers.BOX.above());
             helper.assertTrue(chain != null, "the chain has no block entity");
-            helper.assertTrue(chain.cargo().is(FarmToFactoryItems.BEEF_CARCASS.get()),
+            helper.assertTrue(chain.load().is(FarmToFactoryItems.DEAD_COW.get()),
                     "no carcass on the chain");
         });
     }

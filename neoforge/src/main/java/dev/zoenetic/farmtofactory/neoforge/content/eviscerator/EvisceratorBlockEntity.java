@@ -15,10 +15,10 @@ public class EvisceratorBlockEntity extends StageBlockEntity {
 
     @Override
     protected Outcome outcomeFor(ItemStack cargo) {
-        if (cargo.is(FarmToFactoryItems.SKINNED_BEEF_CARCASS.get())) {
+        if (cargo.is(FarmToFactoryItems.SKINNED_COW.get())) {
             return new Outcome(
                     new ItemStack(FarmToFactoryItems.OFFAL.get()),
-                    new ItemStack(FarmToFactoryItems.DRESSED_BEEF_CARCASS.get()));
+                    new ItemStack(FarmToFactoryItems.DRESSED_COW.get()));
         }
 
         return null;

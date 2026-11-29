@@ -16,10 +16,10 @@ public class HidePullerBlockEntity extends StageBlockEntity {
 
     @Override
     protected Outcome outcomeFor(ItemStack cargo) {
-        if (cargo.is(FarmToFactoryItems.BEEF_CARCASS.get())) {
+        if (cargo.is(FarmToFactoryItems.DEAD_COW.get())) {
             return new StageBlockEntity.Outcome(
                     new ItemStack(Items.LEATHER),
-                    new ItemStack(FarmToFactoryItems.SKINNED_BEEF_CARCASS.get()));
+                    new ItemStack(FarmToFactoryItems.SKINNED_COW.get()));
         }
 
         return null;

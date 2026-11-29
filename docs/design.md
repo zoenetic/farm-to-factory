@@ -177,9 +177,11 @@ anything a Create package can do, a carcass can do, which is most of Create's lo
 Each species and each stage gets its own `PackageStyle`, so hook height can shrink as the carcass
 does.
 
-Carcasses are named for the meat, not the animal, as the trade does: `beef_carcass`,
-`pork_carcass`, `mutton_carcass`. "Cow carcass" is not the generic term — a cow is specifically a
-mature female that has been in production, and cow beef is its own lower-value grading category.
+Carcasses are named for the animal and its state, not for the meat: `dead_cow`, `skinned_cow`,
+`dressed_cow`, `cow_skeleton`. The trade would say beef carcass, and "cow carcass" to a butcher
+means specifically a mature female that has been in production — but the plainer names read better
+in an inventory, match the cartoony models, and extend to pigs and sheep without a vocabulary
+lesson. The trade terms stay in the stage names, which is where they do the tonal work.
 
 Two consequences of subclassing `PackageItem` to keep in mind. `getDescriptionId` has to be
 overridden back to the vanilla derivation, because `PackageItem` returns one shared `.package` key

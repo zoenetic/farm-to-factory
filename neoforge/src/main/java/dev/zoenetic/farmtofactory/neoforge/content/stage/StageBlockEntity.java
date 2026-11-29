@@ -76,7 +76,7 @@ public abstract class StageBlockEntity extends SmartBlockEntity {
             return;
         }
 
-        Outcome outcome = outcomeFor(chain.cargo());
+        Outcome outcome = outcomeFor(chain.load());
         if (outcome == null || chain.position() < 0.5F) {
             return;
         }
@@ -92,7 +92,7 @@ public abstract class StageBlockEntity extends SmartBlockEntity {
 
         progress = 0.0F;
         ItemHandlerHelper.insertItemStacked(output, outcome.product(), false);
-        chain.replaceCargo(outcome.remainder());
+        chain.replaceLoad(outcome.remainder());
     }
 
     private DragChainBlockEntity chainAbove() {

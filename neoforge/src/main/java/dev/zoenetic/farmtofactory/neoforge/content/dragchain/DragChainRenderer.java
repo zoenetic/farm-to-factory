@@ -26,7 +26,7 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
             int light,
             int overlay
     ) {
-        ItemStack cargo = chain.cargo();
+        ItemStack cargo = chain.load();
         if (cargo.isEmpty()) {
             return;
         }
@@ -52,7 +52,7 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
                 chain.getLevel(),
                 0
         );
-        
+
         poseStack.popPose();
     }
 }

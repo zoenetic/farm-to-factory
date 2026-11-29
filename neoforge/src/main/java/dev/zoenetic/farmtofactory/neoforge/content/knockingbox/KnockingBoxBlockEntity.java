@@ -95,7 +95,7 @@ public class KnockingBoxBlockEntity extends KineticBlockEntity {
         Item carcass = carcassFor(target);
 
         if (chain != null && carcass != null) {
-            return chain.acceptCargo(new ItemStack(carcass));
+            return chain.hasHook() && chain.load(new ItemStack(carcass));
         }
 
         return insertLoot(rollLoot(target));
@@ -103,7 +103,7 @@ public class KnockingBoxBlockEntity extends KineticBlockEntity {
 
     private Item carcassFor(Mob target) {
         if (target.getType() == EntityType.COW || target.getType() == EntityType.MOOSHROOM) {
-            return FarmToFactoryItems.BEEF_CARCASS.get();
+            return FarmToFactoryItems.DEAD_COW.get();
         }
 
         return null;

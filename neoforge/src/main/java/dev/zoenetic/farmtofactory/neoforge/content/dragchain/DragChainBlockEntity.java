@@ -4,6 +4,7 @@ import com.simibubi.create.content.kinetics.base.HorizontalKineticBlock;
 import com.simibubi.create.content.kinetics.base.IRotate;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import dev.zoenetic.farmtofactory.neoforge.content.hidepuller.HidePullerBlockEntity;
+import dev.zoenetic.farmtofactory.neoforge.content.stage.StageBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -19,15 +20,25 @@ import java.util.List;
 public class DragChainBlockEntity extends KineticBlockEntity {
 
     private static final float TRAVEL_DIVISOR = 640.0F;
-
-    private final IItemHandler handler = new CargoHandler();
-
-    private ItemStack cargo = ItemStack.EMPTY;
-
+    private final IItemHandler handler = new LoadHandler();
+    private boolean hook;
+    private ItemStack load = ItemStack.EMPTY;
     private float position;
 
     public DragChainBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+    }
+
+    public IItemHandler handler() {
+        return handler;
+    }
+
+    public boolean hasHook() {
+        return hook;
+    }
+
+    public ItemStack load() {
+        return load;
     }
 
     public float position() {
@@ -35,39 +46,133 @@ public class DragChainBlockEntity extends KineticBlockEntity {
     }
 
     public float renderedPosition(float partialTick) {
-        if (cargo.isEmpty() || position >= 1.0F) {
+        if (!hook || position >= 1.0F) {
             return position;
         }
 
         return Math.min(1.0F, position + Math.abs(getSpeed()) / TRAVEL_DIVISOR * partialTick);
     }
 
-    public IItemHandler handler() {
-        return handler;
-    }
-
-    public ItemStack cargo() {
-        return cargo;
-    }
-
-    public boolean acceptCargo(ItemStack stack) {
-        if (!cargo.isEmpty() || stack.isEmpty()) {
+    public boolean addHook() {
+        if (hook) {
             return false;
         }
 
-        cargo = stack.copyWithCount(1);
+        hook = true;
+        load = ItemStack.EMPTY;
         position = 0.0F;
         notifyUpdate();
         return true;
     }
 
+    public boolean load(ItemStack stack) {
+        if (!hook || !load.isEmpty() || stack.isEmpty()) {
+            return false;
+        }
+
+        load = stack.copyWithCount(1);
+        notifyUpdate();
+        return true;
+    }
+
+    public void replaceLoad(ItemStack stack) {
+        load = stack.copyWithCount(1);
+        notifyUpdate();
+    }
+
+    public ItemStack unload() {
+        ItemStack taken = load;
+        load = ItemStack.EMPTY;
+        notifyUpdate();
+        return taken;
+    }
+
+    private void receive(ItemStack carried) {
+        hook = true;
+        load = carried;
+        position = 0.0F;
+        notifyUpdate();
+    }
+
     @Override
-    public List<BlockPos> addPropagationLocations(IRotate block, BlockState state, List<BlockPos> neighbours) {
-        super.addPropagationLocations(block, state, neighbours);
-        Direction facing = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
-        neighbours.add(getBlockPos().relative(facing));
-        neighbours.add(getBlockPos().relative(facing.getOpposite()));
-        return neighbours;
+    public void tick() {
+        super.tick();
+
+        if (level == null) {
+            return;
+        }
+
+        if (!hook || getSpeed() == 0.0F) {
+            return;
+        }
+
+        StageBlockEntity stage = stageBelow();
+        boolean held = stage != null && stage.accepts(load);
+        float limit = held ? 0.5F : 1.0F;
+
+        if (position < limit) {
+            position = Math.min(1.0F, position + Math.abs(getSpeed()) / TRAVEL_DIVISOR);
+            return;
+        }
+
+        if (level.isClientSide() || held) {
+            return;
+        }
+
+        DragChainBlockEntity next = nextInLine();
+        if (next == null) {
+            return;
+        }
+
+        next.receive(load);
+        hook = false;
+        load = ItemStack.EMPTY;
+        position = 0.0F;
+        notifyUpdate();
+    }
+
+    public Direction travelDirection() {
+        Direction facing = getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
+        return getSpeed() < 0.0F ? facing.getOpposite() : facing;
+    }
+
+    private DragChainBlockEntity nextInLine() {
+        Direction travel = travelDirection();
+        BlockEntity ahead = level.getBlockEntity(worldPosition.relative(travel));
+        if (ahead instanceof DragChainBlockEntity chain) {
+            return chain;
+        }
+        return runStart(travel);
+    }
+
+    private DragChainBlockEntity runStart(Direction travel) {
+        BlockPos cursor = getBlockPos();
+        Direction back = travel.getOpposite();
+        for (int step = 0; step < DragChainRun.MAX_LENGTH; step++) {
+            BlockPos candidate = cursor.relative(back);
+            if (!(level.getBlockEntity(candidate) instanceof DragChainBlockEntity)) {
+                break;
+            }
+            cursor = candidate;
+        }
+        if (cursor.equals(getBlockPos())) {
+            return null;
+        }
+        return (DragChainBlockEntity) level.getBlockEntity(cursor);
+    }
+
+    private StageBlockEntity stageBelow() {
+        BlockEntity below = level.getBlockEntity(getBlockPos().below());
+        if (below instanceof StageBlockEntity stage) {
+            return stage;
+        }
+        return null;
+    }
+
+    @Override
+    public List<BlockPos>
+    addPropagationLocations(IRotate block, BlockState state, List<BlockPos> neighbours) {
+        return super.addPropagationLocations(block, state, neighbours);
     }
 
     @Override
@@ -84,12 +189,12 @@ public class DragChainBlockEntity extends KineticBlockEntity {
         }
 
         Direction.Axis travel = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING).getAxis();
-
         if (other.getValue(HorizontalKineticBlock.HORIZONTAL_FACING).getAxis() != travel) {
             return 0.0F;
         }
 
-        if (diff.distManhattan(BlockPos.ZERO) != 1 || Direction.fromDelta(diff.getX(), diff.getY(), diff.getZ()).getAxis() != travel) {
+        Direction step = Direction.fromDelta(diff.getX(), diff.getY(), diff.getZ());
+        if (step == null || step.getAxis() != travel) {
             return 0.0F;
         }
 
@@ -97,82 +202,21 @@ public class DragChainBlockEntity extends KineticBlockEntity {
     }
 
     @Override
-    public void tick() {
-        super.tick();
-
-        if (level == null) {
-            return;
-        }
-
-        if (cargo.isEmpty() || getSpeed() == 0.0F) {
-            return;
-        }
-
-        HidePullerBlockEntity stage = stageBelow();
-        boolean held = stage != null && stage.accepts(cargo);
-        float limit = held ? 0.5F : 1.0F;
-
-        if (position < limit) {
-            position = Math.min(1.0F, position + Math.abs(getSpeed()) / TRAVEL_DIVISOR);
-            return;
-        }
-
-        if (level.isClientSide()) {
-            return;
-        }
-
-        DragChainBlockEntity next = nextInLine();
-        if (next == null) {
-            return;
-        }
-
-        if (next.acceptCargo(cargo)) {
-            cargo = ItemStack.EMPTY;
-            position = 0.0F;
-            notifyUpdate();
-        }
-    }
-
-    public void replaceCargo(ItemStack stack) {
-        cargo = stack.copyWithCount(1);
-        notifyUpdate();
-    }
-
-    public Direction travelDirection() {
-        Direction facing = getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
-        return getSpeed() < 0.0F ? facing.getOpposite() : facing;
-    }
-
-    private DragChainBlockEntity nextInLine() {
-        BlockEntity next = level.getBlockEntity(getBlockPos().relative(travelDirection()));
-        if (next instanceof DragChainBlockEntity chain) {
-            return chain;
-        }
-        return null;
-    }
-
-    private HidePullerBlockEntity stageBelow() {
-        BlockEntity below = level.getBlockEntity(getBlockPos().below());
-        if (below instanceof HidePullerBlockEntity stage) {
-            return stage;
-        }
-        return null;
-    }
-
-    @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        tag.putBoolean("Hook", hook);
         tag.putFloat("Position", position);
-        if (!cargo.isEmpty()) {
-            tag.put("Cargo", cargo.save(registries));
+        if (!load.isEmpty()) {
+            tag.put("Load", load.save(registries));
         }
     }
 
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        hook = tag.getBoolean("Hook");
         position = tag.getFloat("Position");
-        cargo = tag.contains("Cargo") ? ItemStack.parseOptional(registries, tag.getCompound("Cargo")) : ItemStack.EMPTY;
+        load = tag.contains("Load") ? ItemStack.parseOptional(registries, tag.getCompound("Load")) : ItemStack.EMPTY;
     }
 
     @Override
@@ -182,7 +226,7 @@ public class DragChainBlockEntity extends KineticBlockEntity {
         return impact;
     }
 
-    private final class CargoHandler implements IItemHandler {
+    private final class LoadHandler implements IItemHandler {
 
         @Override
         public int getSlots() {
@@ -191,17 +235,17 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
         @Override
         public ItemStack getStackInSlot(int slot) {
-            return cargo;
+            return load;
         }
 
         @Override
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (!cargo.isEmpty() || stack.isEmpty()) {
+            if (!hook || !load.isEmpty() || stack.isEmpty()) {
                 return stack;
             }
 
             if (!simulate) {
-                acceptCargo(stack);
+                load(stack);
             }
 
             ItemStack remainder = stack.copy();
@@ -211,16 +255,14 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
         @Override
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            if (cargo.isEmpty() || amount < 1) {
+            if (load.isEmpty() || amount < 1) {
                 return ItemStack.EMPTY;
             }
 
-            ItemStack extracted = cargo.copy();
+            ItemStack extracted = load.copy();
 
             if (!simulate) {
-                cargo = ItemStack.EMPTY;
-                position = 0.0F;
-                setChanged();
+                unload();
             }
 
             return extracted;
@@ -233,7 +275,7 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return cargo.isEmpty();
+            return hook && load.isEmpty();
         }
     }
 }

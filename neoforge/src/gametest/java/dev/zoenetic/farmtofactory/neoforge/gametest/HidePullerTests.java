@@ -24,9 +24,10 @@ public final class HidePullerTests {
 
         DragChainBlockEntity chain = (DragChainBlockEntity) helper.getBlockEntity(Helpers.FIRST);
         helper.assertTrue(chain != null, "the chain has no block entity");
+        helper.assertTrue(chain.addHook(), "the chain refused a hook");
         helper.assertTrue(
-                chain.acceptCargo(new ItemStack(FarmToFactoryItems.BEEF_CARCASS.get())),
-                "the chain refused a carcass");
+                chain.load(new ItemStack(FarmToFactoryItems.DEAD_COW.get())),
+                "the hook refused a carcass");
 
         helper.succeedWhen(() -> {
             HidePullerBlockEntity puller = (HidePullerBlockEntity) helper.getBlockEntity(Helpers.FIRST.below());
@@ -41,7 +42,7 @@ public final class HidePullerTests {
             DragChainBlockEntity held = (DragChainBlockEntity) helper.getBlockEntity(Helpers.FIRST);
             helper.assertTrue(held != null, "the chain has no block entity");
             helper.assertTrue(
-                    held.cargo().is(FarmToFactoryItems.SKINNED_BEEF_CARCASS.get()),
+                    held.load().is(FarmToFactoryItems.SKINNED_COW.get()),
                     "the carcass was not skinned");
         });
     }

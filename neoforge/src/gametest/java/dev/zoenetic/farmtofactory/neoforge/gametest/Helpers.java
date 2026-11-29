@@ -12,11 +12,11 @@ public final class Helpers {
 
     public static final String TEMPLATE = "test_platform";
 
-    public static final BlockPos BOX = new BlockPos(2, 1, 2);
+    public static final BlockPos BOX = new BlockPos(2, 2, 2);
 
-    public static final BlockPos FIRST = new BlockPos(1, 1, 2);
+    public static final BlockPos FIRST = new BlockPos(1, 2, 2);
 
-    public static final BlockPos LAST = new BlockPos(3, 1, 2);
+    public static final BlockPos LAST = new BlockPos(3, 2, 2);
 
     private Helpers() {
     }
@@ -32,7 +32,7 @@ public final class Helpers {
 
     public static void placeChainRig(GameTestHelper helper) {
         for (int x = FIRST.getX(); x <= LAST.getX(); x++) {
-            helper.setBlock(new BlockPos(x, 1, 2), FarmToFactoryBlocks.DRAG_CHAIN.get()
+            helper.setBlock(new BlockPos(x, FIRST.getY(), FIRST.getZ()), FarmToFactoryBlocks.DRAG_CHAIN.get()
                     .defaultBlockState()
                     .setValue(HorizontalKineticBlock.HORIZONTAL_FACING, Direction.EAST));
         }

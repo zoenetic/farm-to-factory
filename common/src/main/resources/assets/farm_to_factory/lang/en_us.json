@@ -3,9 +3,11 @@
   "block.farm_to_factory.eviscerator": "Eviscerator",
   "block.farm_to_factory.hide_puller": "Hide Puller",
   "block.farm_to_factory.knocking_box": "Knocking Box",
-  "item.farm_to_factory.beef_carcass": "Beef Carcass",
-  "item.farm_to_factory.dressed_beef_carcass": "Dressed Beef Carcass",
+  "item.farm_to_factory.cow_skeleton": "Cow Skeleton",
+  "item.farm_to_factory.dead_cow": "Dead Cow",
+  "item.farm_to_factory.dressed_cow": "Dressed Cow",
+  "item.farm_to_factory.hook": "Hook",
   "item.farm_to_factory.offal": "Offal",
-  "item.farm_to_factory.skinned_beef_carcass": "Skinned Beef Carcass",
+  "item.farm_to_factory.skinned_cow": "Skinned Cow",
   "itemGroup.farm_to_factory": "Farm to Factory"
 }
