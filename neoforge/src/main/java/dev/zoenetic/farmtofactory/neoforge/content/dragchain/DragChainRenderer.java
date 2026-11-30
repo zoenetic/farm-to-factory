@@ -1,18 +1,49 @@
 package dev.zoenetic.farmtofactory.neoforge.content.dragchain;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import com.simibubi.create.content.kinetics.base.HorizontalKineticBlock;
+import com.simibubi.create.content.kinetics.base.IRotate;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.content.logistics.box.PackageItem;
+import dev.zoenetic.farmtofactory.FarmToFactory;
+import net.createmod.catnip.animation.AnimationTickHolder;
+import net.createmod.catnip.render.CachedBuffers;
+import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.function.LongConsumer;
 
 public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEntity> {
 
-    private static final float DEFAULT_HANG = 0.75F;
+    public static final ModelResourceLocation HOOK =
+            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(FarmToFactory.MOD_ID, "block" +
+                    "/drag_chain/hook"));
+    public static final ModelResourceLocation LINK =
+            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(FarmToFactory.MOD_ID, "block" +
+                    "/drag_chain/link"));
+    public static final ModelResourceLocation SPROCKET =
+            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(FarmToFactory.MOD_ID, "block" +
+                    "/drag_chain/sprocket"));
+
+    private static final double HOOK_TOP = 12.0;
+    private static final float DEFAULT_LOAD_DROP = 0.25F;
+    private static final double PIXELS_PER_RPM_TICK = 16.0 / DragChainBlockEntity.TRAVEL_DIVISOR;
+    private static final double PITCH = 16.0 / 5.0;
+    private static final double WRAP_RADIUS = 12.8 / Math.PI;
 
     public DragChainRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -26,24 +57,76 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
             int light,
             int overlay
     ) {
-        ItemStack cargo = chain.load();
-        if (cargo.isEmpty()) {
-            return;
+        BlockState state = chain.getBlockState();
+
+        if (state.getValue(DragChainBlock.PART) != DragChainBlock.Part.MIDDLE) {
+            renderShaft(chain, state, poseStack, buffers, light);
         }
 
+        renderLinks(chain, state, poseStack, buffers, light, overlay);
+
+        if (chain.hasHook()) {
+            renderHook(chain, partialTick, poseStack, buffers, light, overlay);
+        }
+    }
+
+    private void renderHook(
+            DragChainBlockEntity chain,
+            float partialTick,
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            int light,
+            int overlay
+    ) {
+        Direction facing = chain.getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
         Direction travel = chain.travelDirection();
         float along = chain.renderedPosition(partialTick) - 0.5F;
-        float hang = PackageItem.isPackage(cargo) ? PackageItem.getHookDistance(cargo) : DEFAULT_HANG;
 
         poseStack.pushPose();
         poseStack.translate(
                 0.5F + travel.getStepX() * along,
-                0.5F - hang,
+                (float) (Strand.BOTTOM.height() / 16.0),
                 0.5F + travel.getStepZ() * along
         );
 
+        poseStack.pushPose();
+        poseStack.mulPose(Axis.YP.rotationDegrees(-yRotation(facing)));
+        poseStack.translate(-0.5F, (float) (-HOOK_TOP / 16.0), -0.5F);
+        Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(
+                poseStack.last(),
+                buffers.getBuffer(RenderType.cutout()),
+                null,
+                Minecraft.getInstance().getModelManager().getModel(HOOK),
+                1.0F, 1.0F, 1.0F,
+                light,
+                overlay
+        );
+        poseStack.popPose();
+
+        ItemStack load = chain.load();
+
+        if (!load.isEmpty()) {
+            float hang = PackageItem.isPackage(load) ? PackageItem.getHookDistance(load) : DEFAULT_LOAD_DROP;
+            renderItem(load, (float) (HOOK_TOP / 16.0) + hang, chain, poseStack, buffers, light, overlay);
+        }
+
+        poseStack.popPose();
+    }
+
+    private void renderItem(
+            ItemStack stack,
+            float drop,
+            DragChainBlockEntity chain,
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            int light,
+            int overlay
+    ) {
+        poseStack.pushPose();
+        poseStack.translate(0.0F, -drop, 0.0F);
+
         Minecraft.getInstance().getItemRenderer().renderStatic(
-                cargo,
+                stack,
                 ItemDisplayContext.FIXED,
                 light,
                 overlay,
@@ -54,5 +137,186 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
         );
 
         poseStack.popPose();
+    }
+
+    private void renderLinks(
+            DragChainBlockEntity chain,
+            BlockState state,
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            int light,
+            int overlay
+    ) {
+        Direction facing = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
+
+        double time = AnimationTickHolder.getRenderTime(chain.getLevel());
+        double travelled = -time * chain.travelSpeed() * PIXELS_PER_RPM_TICK;
+
+        BlockPos pos = chain.getBlockPos();
+        double leadingEdge = 16.0 * (pos.getX() * facing.getStepX() + pos.getZ() * facing.getStepZ());
+
+        if (facing.getAxisDirection() == Direction.AxisDirection.POSITIVE) {
+            leadingEdge += 16.0;
+        }
+
+        double trailingEdge = leadingEdge - 16.0;
+        double shaft = leadingEdge - 8.0;
+
+        poseStack.pushPose();
+        poseStack.translate(0.5F, 0.5F, 0.5F);
+        poseStack.mulPose(Axis.YP.rotationDegrees(-yRotation(facing)));
+        poseStack.translate(-0.5F, -0.5F, -0.5F);
+
+        LinkPainter painter = new LinkPainter(
+                poseStack,
+                buffers.getBuffer(RenderType.cutout()),
+                Minecraft.getInstance().getModelManager().getModel(LINK),
+                Minecraft.getInstance().getModelManager().getModel(SPROCKET),
+                light,
+                overlay,
+                travelled,
+                leadingEdge
+        );
+
+        switch (state.getValue(DragChainBlock.PART)) {
+            case MIDDLE -> {
+                painter.straight(Strand.TOP, trailingEdge, leadingEdge);
+                painter.straight(Strand.BOTTOM, trailingEdge, leadingEdge);
+            }
+            case START -> {
+                painter.straight(Strand.TOP, shaft, leadingEdge);
+                painter.straight(Strand.BOTTOM, shaft, leadingEdge);
+                painter.wrap(Strand.BOTTOM, shaft);
+                painter.sprocket(Strand.BOTTOM, shaft);
+            }
+            case END -> {
+                painter.straight(Strand.TOP, trailingEdge, shaft);
+                painter.straight(Strand.BOTTOM, trailingEdge, shaft);
+                painter.wrap(Strand.TOP, shaft);
+                painter.sprocket(Strand.TOP, shaft);
+            }
+        }
+
+        poseStack.popPose();
+    }
+
+    private void renderShaft(
+            DragChainBlockEntity chain,
+            BlockState state,
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            int light
+    ) {
+        Direction.Axis axis = ((IRotate) state.getBlock()).getRotationAxis(state);
+        SuperByteBuffer shaft = CachedBuffers.block(
+                KineticBlockEntityRenderer.KINETIC_BLOCK,
+                KineticBlockEntityRenderer.shaft(axis)
+        );
+        KineticBlockEntityRenderer.standardKineticRotationTransform(shaft, chain, light).renderInto(poseStack,
+                buffers.getBuffer(RenderType.solid()));
+    }
+
+    private enum Strand {
+        TOP(1, 0L),
+        BOTTOM(-1, 1L);
+
+        private final int sign;
+        private final long parity;
+
+        Strand(int sign, long parity) {
+            this.sign = sign;
+            this.parity = parity;
+        }
+
+        private double height() {
+            return 8.0 + sign * WRAP_RADIUS;
+        }
+    }
+
+    private record LinkPainter(
+            PoseStack poseStack,
+            VertexConsumer consumer,
+            BakedModel link,
+            BakedModel sprocket,
+            int light,
+            int overlay,
+            double travelled,
+            double leadingEdge
+    ) {
+        private void sprocket(Strand strand, double shaft) {
+            double angle = ((travelled - strand.sign * shaft + strand.parity * PITCH) % (2.0 * PITCH)) / WRAP_RADIUS;
+
+            poseStack.pushPose();
+            poseStack.translate(0.5F, 0.5F, 0.5F);
+            poseStack.mulPose(Axis.XP.rotation((float) -angle));
+            poseStack.translate(-0.5F, -0.5F, -0.5F);
+            draw(sprocket);
+            poseStack.popPose();
+        }
+
+        private void draw(BakedModel model) {
+            Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(
+                    poseStack.last(), consumer, null, model, 1.0F, 1.0F, 1.0F, light, overlay
+            );
+        }
+
+        private void straight(Strand strand, double from, double to) {
+            double low = Math.min(strand.sign * from, strand.sign * to);
+            double high = Math.max(strand.sign * from, strand.sign * to);
+
+            forEachLink(low, high, index -> {
+                double world = strand.sign * position(index);
+                paint(strand, index, leadingEdge - world, strand.height(), 0.0);
+            });
+        }
+
+        private void wrap(Strand strand, double shaft) {
+            double start = strand.sign * shaft;
+
+            forEachLink(start, start + Math.PI * WRAP_RADIUS, index -> {
+                double angle = (position(index) - start) / WRAP_RADIUS;
+                double along = 8.0 - strand.sign * WRAP_RADIUS * Math.sin(angle);
+                double height = 8.0 + strand.sign * WRAP_RADIUS * Math.cos(angle);
+                paint(strand, index, along, height, angle);
+            });
+        }
+
+        private void forEachLink(double from, double to, LongConsumer action) {
+            long first = (long) Math.ceil((from - travelled) / PITCH);
+            long last = (long) Math.ceil((to - travelled) / PITCH);
+
+            for (long index = first; index < last; index++) {
+                action.accept(index);
+            }
+        }
+
+        private double position(long index) {
+            return travelled + index * PITCH;
+        }
+
+        private void paint(Strand strand, long index, double along, double height, double angle) {
+            poseStack.pushPose();
+            poseStack.translate(0.5F, (float) (height / 16.0), (float) (along / 16.0));
+            poseStack.mulPose(Axis.XP.rotation((float) -angle));
+
+            if (((index + strand.parity) & 1L) == 1L) {
+                poseStack.mulPose(Axis.ZP.rotationDegrees(90.0F));
+            }
+
+            poseStack.translate(-0.5F, -0.5F, -0.5F);
+
+            draw(link);
+
+            poseStack.popPose();
+        }
+    }
+
+    private static float yRotation(Direction facing) {
+        return switch (facing) {
+            case EAST -> 90.0F;
+            case SOUTH -> 180.0F;
+            case WEST -> 270.0F;
+            default -> 0.0F;
+        };
     }
 }

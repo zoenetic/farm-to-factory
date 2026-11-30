@@ -22,6 +22,7 @@ public final class FarmToFactoryBlocks {
                     .requiresCorrectToolForDrops()
                     .strength(2.0F, 4.0F)
                     .sound(SoundType.CHAIN)
+                    .noOcclusion()
     );
 
     public static final DeferredBlock<KnockingBoxBlock> KNOCKING_BOX = BLOCKS.registerBlock("knocking_box",

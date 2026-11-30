@@ -79,8 +79,18 @@ public final class DragChainRun {
         BlockState chain =
                 FarmToFactoryBlocks.DRAG_CHAIN.get().defaultBlockState().setValue(HorizontalKineticBlock.HORIZONTAL_FACING, run.direction);
 
-        for (BlockPos pos : run.positions) {
-            level.setBlock(pos, chain, Block.UPDATE_ALL);
+        List<BlockPos> positions = run.positions;
+
+        for (int i = 0; i < positions.size(); i++) {
+            DragChainBlock.Part part = DragChainBlock.Part.MIDDLE;
+
+            if (i == 0) {
+                part = DragChainBlock.Part.START;
+            } else if (i == positions.size() - 1) {
+                part = DragChainBlock.Part.END;
+            }
+
+            level.setBlock(positions.get(i), chain.setValue(DragChainBlock.PART, part), Block.UPDATE_ALL);
         }
     }
 }

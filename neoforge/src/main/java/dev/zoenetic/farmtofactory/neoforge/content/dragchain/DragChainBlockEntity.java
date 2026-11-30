@@ -19,7 +19,8 @@ import java.util.List;
 
 public class DragChainBlockEntity extends KineticBlockEntity {
 
-    private static final float TRAVEL_DIVISOR = 640.0F;
+    public static final float TRAVEL_DIVISOR = 750.0F;
+
     private final IItemHandler handler = new LoadHandler();
     private boolean hook;
     private ItemStack load = ItemStack.EMPTY;
@@ -131,9 +132,14 @@ public class DragChainBlockEntity extends KineticBlockEntity {
         notifyUpdate();
     }
 
+    public float travelSpeed() {
+        Direction facing = getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
+        return facing.getClockWise().getAxisDirection().getStep() * getSpeed();
+    }
+
     public Direction travelDirection() {
         Direction facing = getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
-        return getSpeed() < 0.0F ? facing.getOpposite() : facing;
+        return travelSpeed() < 0.0F ? facing.getOpposite() : facing;
     }
 
     private DragChainBlockEntity nextInLine() {

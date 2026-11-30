@@ -32,6 +32,7 @@ public final class DragChainTests {
                 first.load(new ItemStack(FarmToFactoryItems.DEAD_COW.get())),
                 "the hook refused a carcass");
         helper.succeedWhen(() -> {
+            helper.assertTrue(first.travelDirection() == Direction.EAST, "the chain is not travelling east");
             DragChainBlockEntity last = (DragChainBlockEntity) helper.getBlockEntity(Helpers.LAST);
             helper.assertTrue(last != null, "the last chain block has no block entity");
             helper.assertTrue(last.load().is(FarmToFactoryItems.DEAD_COW.get()),

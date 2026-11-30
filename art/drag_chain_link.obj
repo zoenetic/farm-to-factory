@@ -1,0 +1,15 @@
+# Made in Blockbench 5.2.3
+mtllib drag_chain_link.mtl
+
+o plane
+v 0.09375 0.5 0.125
+v 0.09375 0.5 -0.125
+v -0.09375 0.5 0.125
+v -0.09375 0.5 -0.125
+vt 0.1875 0.75
+vt 0.1875 1
+vt 0 1
+vt 0 0.75
+vn 0 1 0
+usemtl m_ec1859cc-cbbd-8c73-bbc8-1cef03459150
+f 1/1/1 2/2/1 4/3/1 3/4/1
