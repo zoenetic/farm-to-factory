@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -22,9 +23,7 @@ public class DragChainBlockEntity extends KineticBlockEntity {
     public static final float TRAVEL_DIVISOR = 750.0F;
 
     private final IItemHandler handler = new LoadHandler();
-    private boolean hook;
-    private ItemStack load = ItemStack.EMPTY;
-    private float position;
+    private final HookTrack track = new HookTrack();
 
     public DragChainBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -35,101 +34,112 @@ public class DragChainBlockEntity extends KineticBlockEntity {
     }
 
     public boolean hasHook() {
-        return hook;
+        return hook() != null;
     }
 
     public ItemStack load() {
-        return load;
+        HookTrack.Hook hook = hook();
+        return hook == null ? ItemStack.EMPTY : hook.load;
     }
 
     public float position() {
-        return position;
+        HookTrack.Hook hook = hook();
+        return hook == null ? 0.0F : HookTrack.progress(hook.position, index(), forward());
     }
 
-    public float renderedPosition(float partialTick) {
-        if (!hook || position >= 1.0F) {
-            return position;
-        }
+    public record RenderedHook(float progress, ItemStack load) {
+    }
 
-        return Math.min(1.0F, position + Math.abs(getSpeed()) / TRAVEL_DIVISOR * partialTick);
+    public RenderedHook renderedHook(float partialTick) {
+        DragChainBlockEntity controller = controller();
+        return controller.track.rendered(index(), forward(), partialTick, controller.runLength());
     }
 
     public boolean addHook() {
-        if (hook) {
+        DragChainBlockEntity controller = controller();
+
+        if (!controller.track.add(index(), forward())) {
             return false;
         }
 
-        hook = true;
-        load = ItemStack.EMPTY;
-        position = 0.0F;
-        notifyUpdate();
+        controller.notifyUpdate();
         return true;
     }
 
     public boolean load(ItemStack stack) {
-        if (!hook || !load.isEmpty() || stack.isEmpty()) {
+        HookTrack.Hook hook = hook();
+
+        if (hook == null || !hook.load.isEmpty() || stack.isEmpty()) {
             return false;
         }
 
-        load = stack.copyWithCount(1);
-        notifyUpdate();
+        hook.load = stack.copyWithCount(1);
+        controller().notifyUpdate();
         return true;
     }
 
     public void replaceLoad(ItemStack stack) {
-        load = stack.copyWithCount(1);
-        notifyUpdate();
+        HookTrack.Hook hook = hook();
+
+        if (hook == null) {
+            return;
+        }
+
+        hook.load = stack.copyWithCount(1);
+        controller().notifyUpdate();
     }
 
     public ItemStack unload() {
-        ItemStack taken = load;
-        load = ItemStack.EMPTY;
-        notifyUpdate();
+        HookTrack.Hook hook = hook();
+
+        if (hook == null) {
+            return ItemStack.EMPTY;
+        }
+
+        ItemStack taken = hook.load;
+        hook.load = ItemStack.EMPTY;
+        controller().notifyUpdate();
         return taken;
     }
 
-    private void receive(ItemStack carried) {
-        hook = true;
-        load = carried;
-        position = 0.0F;
-        notifyUpdate();
+    public List<ItemStack> removeHooks() {
+        DragChainBlockEntity controller = controller();
+        List<HookTrack.Hook> removed = index() == 0
+                ? controller.track.removeAll()
+                : controller.track.removeIn(index(), forward());
+
+        if (!removed.isEmpty()) {
+            controller.notifyUpdate();
+        }
+
+        return HookTrack.drops(removed);
     }
 
     @Override
     public void tick() {
         super.tick();
 
-        if (level == null) {
+        if (level == null || index() != 0) {
             return;
         }
 
-        if (!hook || getSpeed() == 0.0F) {
-            return;
+        int length = runLength();
+        boolean forward = forward();
+
+        if (!level.isClientSide()) {
+            List<HookTrack.Hook> stranded = track.removeOutside(length, forward);
+
+            for (ItemStack drop : HookTrack.drops(stranded)) {
+                BlockPos at = worldPosition.relative(facing(), length);
+                Containers.dropItemStack(level, at.getX(), at.getY(), at.getZ(), drop);
+            }
+
+            if (!stranded.isEmpty()) {
+                notifyUpdate();
+            }
         }
 
-        StageBlockEntity stage = stageBelow();
-        boolean held = stage != null && stage.accepts(load);
-        float limit = held ? 0.5F : 1.0F;
-
-        if (position < limit) {
-            position = Math.min(1.0F, position + Math.abs(getSpeed()) / TRAVEL_DIVISOR);
-            return;
-        }
-
-        if (level.isClientSide() || held) {
-            return;
-        }
-
-        DragChainBlockEntity next = nextInLine();
-        if (next == null) {
-            return;
-        }
-
-        next.receive(load);
-        hook = false;
-        load = ItemStack.EMPTY;
-        position = 0.0F;
-        notifyUpdate();
+        track.move(Math.abs(getSpeed()) / TRAVEL_DIVISOR, forward, length, this::holds);
     }
 
     public float travelSpeed() {
@@ -142,38 +152,53 @@ public class DragChainBlockEntity extends KineticBlockEntity {
         return travelSpeed() < 0.0F ? facing.getOpposite() : facing;
     }
 
-    private DragChainBlockEntity nextInLine() {
-        Direction travel = travelDirection();
-        BlockEntity ahead = level.getBlockEntity(worldPosition.relative(travel));
-        if (ahead instanceof DragChainBlockEntity chain) {
-            return chain;
-        }
-        return runStart(travel);
+    private boolean forward() {
+        return travelSpeed() >= 0.0F;
     }
 
-    private DragChainBlockEntity runStart(Direction travel) {
-        BlockPos cursor = getBlockPos();
-        Direction back = travel.getOpposite();
-        for (int step = 0; step < DragChainRun.MAX_LENGTH; step++) {
-            BlockPos candidate = cursor.relative(back);
-            if (!(level.getBlockEntity(candidate) instanceof DragChainBlockEntity)) {
-                break;
-            }
-            cursor = candidate;
-        }
-        if (cursor.equals(getBlockPos())) {
-            return null;
-        }
-        return (DragChainBlockEntity) level.getBlockEntity(cursor);
+    private Direction facing() {
+        return getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
     }
 
-    private StageBlockEntity stageBelow() {
-        BlockEntity below = level.getBlockEntity(getBlockPos().below());
-        if (below instanceof StageBlockEntity stage) {
-            return stage;
-        }
-        return null;
+    private HookTrack.Hook hook() {
+        return controller().track.in(index(), forward());
     }
+
+    private int index() {
+        Direction back = facing().getOpposite();
+        int index = 0;
+
+        while (index < DragChainRun.MAX_LENGTH - 1 && inRun(worldPosition.relative(back, index + 1))) {
+            index++;
+        }
+
+        return index;
+    }
+
+    private DragChainBlockEntity controller() {
+        BlockPos at = worldPosition.relative(facing().getOpposite(), index());
+        return level.getBlockEntity(at) instanceof DragChainBlockEntity controller ? controller : this;
+    }
+
+    private int runLength() {
+        int length = 1;
+
+        while (length < DragChainRun.MAX_LENGTH && inRun(worldPosition.relative(facing(), length))) {
+            length++;
+        }
+
+        return length;
+    }
+
+    private boolean inRun(BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof DragChainBlockEntity other && other.facing() == facing();
+    }
+
+    private boolean holds(int block, ItemStack load) {
+        BlockPos below = worldPosition.relative(facing(), block).below();
+        return level.getBlockEntity(below) instanceof StageBlockEntity stage && stage.accepts(load);
+    }
+
 
     @Override
     public List<BlockPos>
@@ -210,19 +235,13 @@ public class DragChainBlockEntity extends KineticBlockEntity {
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
-        tag.putBoolean("Hook", hook);
-        tag.putFloat("Position", position);
-        if (!load.isEmpty()) {
-            tag.put("Load", load.save(registries));
-        }
+        track.write(tag, registries);
     }
 
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
-        hook = tag.getBoolean("Hook");
-        position = tag.getFloat("Position");
-        load = tag.contains("Load") ? ItemStack.parseOptional(registries, tag.getCompound("Load")) : ItemStack.EMPTY;
+        track.read(tag, registries, clientPacket && level != null ? runLength() : 0);
     }
 
     @Override
@@ -241,12 +260,12 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
         @Override
         public ItemStack getStackInSlot(int slot) {
-            return load;
+            return load();
         }
 
         @Override
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (!hook || !load.isEmpty() || stack.isEmpty()) {
+            if (!hasHook() || !load().isEmpty() || stack.isEmpty()) {
                 return stack;
             }
 
@@ -261,11 +280,11 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
         @Override
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            if (load.isEmpty() || amount < 1) {
+            if (load().isEmpty() || amount < 1) {
                 return ItemStack.EMPTY;
             }
 
-            ItemStack extracted = load.copy();
+            ItemStack extracted = load().copy();
 
             if (!simulate) {
                 unload();
@@ -281,7 +300,7 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return hook && load.isEmpty();
+            return hasHook() && load().isEmpty();
         }
     }
 }

@@ -92,16 +92,11 @@ public class DragChainBlock extends HorizontalKineticBlock implements IBE<DragCh
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock())) {
             withBlockEntityDo(level, pos, chain -> {
-                if (chain.hasHook()) {
-                    Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(),
-                            new ItemStack(FarmToFactoryItems.HOOK.get()));
-                }
-                if (!chain.load().isEmpty()) {
-                    Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), chain.load());
-                    Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(),
-                            new ItemStack(Items.CHAIN));
+                for (ItemStack drop : chain.removeHooks()) {
+                    Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), drop);
                 }
             });
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(Items.CHAIN));
         }
 
         super.onRemove(state, level, pos, newState, movedByPiston);

@@ -39,11 +39,12 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
             ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(FarmToFactory.MOD_ID, "block" +
                     "/drag_chain/sprocket"));
 
-    private static final double HOOK_TOP = 12.0;
     private static final float DEFAULT_LOAD_DROP = 0.25F;
     private static final double PIXELS_PER_RPM_TICK = 16.0 / DragChainBlockEntity.TRAVEL_DIVISOR;
     private static final double PITCH = 16.0 / 5.0;
     private static final double WRAP_RADIUS = 12.8 / Math.PI;
+    private static final double HOOK_TOP = 12.0;
+    private static final double HOOK_WRAP = Math.PI * WRAP_RADIUS / 2.0;
 
     public DragChainRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -65,28 +66,48 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
 
         renderLinks(chain, state, poseStack, buffers, light, overlay);
 
-        if (chain.hasHook()) {
-            renderHook(chain, partialTick, poseStack, buffers, light, overlay);
+        DragChainBlockEntity.RenderedHook hook = chain.renderedHook(partialTick);
+
+        if (hook != null) {
+            renderHook(chain, hook, poseStack, buffers, light, overlay);
         }
     }
 
+
+
     private void renderHook(
             DragChainBlockEntity chain,
-            float partialTick,
+            DragChainBlockEntity.RenderedHook hook,
             PoseStack poseStack,
             MultiBufferSource buffers,
             int light,
             int overlay
     ) {
-        Direction facing = chain.getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
-        Direction travel = chain.travelDirection();
-        float along = chain.renderedPosition(partialTick) - 0.5F;
+        BlockState state = chain.getBlockState();
+        Direction facing = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
+        DragChainBlock.Part part = state.getValue(DragChainBlock.PART);
+
+        float position = hook.progress() - 0.5F;
+        double forward = 16.0 * (chain.travelDirection() == facing ? position : -position);
+        double height = Strand.BOTTOM.height();
+        double side = part == DragChainBlock.Part.START ? -1.0 : 1.0;
+        double outward = side * forward;
+
+        if (part != DragChainBlock.Part.MIDDLE && outward > 0.0) {
+            if (outward > HOOK_WRAP) {
+                return;
+            }
+
+            double angle = outward / WRAP_RADIUS;
+            forward = side * WRAP_RADIUS * Math.sin(angle);
+            height = 8.0 - WRAP_RADIUS * Math.cos(angle);
+        }
 
         poseStack.pushPose();
         poseStack.translate(
-                0.5F + travel.getStepX() * along,
-                (float) (Strand.BOTTOM.height() / 16.0),
-                0.5F + travel.getStepZ() * along
+                0.5F + facing.getStepX() * (float) (forward / 16.0),
+                (float) (height / 16.0),
+                0.5F + facing.getStepZ() * (float) (forward / 16.0)
         );
 
         poseStack.pushPose();
@@ -103,7 +124,7 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
         );
         poseStack.popPose();
 
-        ItemStack load = chain.load();
+        ItemStack load = hook.load();
 
         if (!load.isEmpty()) {
             float hang = PackageItem.isPackage(load) ? PackageItem.getHookDistance(load) : DEFAULT_LOAD_DROP;

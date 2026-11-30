@@ -34,7 +34,7 @@ public class HookItem extends Item {
 
         Player player = context.getPlayer();
 
-        if (player != null || !player.isCreative()) {
+        if (player != null && !player.isCreative()) {
             context.getItemInHand().shrink(1);
         }
 

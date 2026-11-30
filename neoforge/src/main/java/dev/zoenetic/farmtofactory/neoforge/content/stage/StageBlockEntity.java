@@ -86,7 +86,7 @@ public abstract class StageBlockEntity extends SmartBlockEntity {
         }
 
         progress += speed;
-        if (progress >= WORK_REQUIRED) {
+        if (progress < WORK_REQUIRED) {
             return;
         }
 
