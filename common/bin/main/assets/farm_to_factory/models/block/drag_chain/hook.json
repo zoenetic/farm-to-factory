@@ -1,0 +1,10 @@
+{
+  "loader": "neoforge:obj",
+  "flip_v": true,
+  "render_type": "minecraft:cutout",
+  "model": "farm_to_factory:models/block/drag_chain/hook.obj",
+  "textures": {
+    "hook": "minecraft:block/iron_block",
+    "particle": "minecraft:block/iron_block"
+  }
+}

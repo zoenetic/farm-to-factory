@@ -64,49 +64,42 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
             int overlay
     ) {
         BlockState state = chain.getBlockState();
+        Direction facing = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
+        ChainLoop loop = ChainLoop.of(chain.route(), facing, WRAP_RADIUS, PITCH);
 
         if (state.getValue(DragChainBlock.PART) != DragChainBlock.Part.MIDDLE) {
             renderShaft(chain, state, poseStack, buffers, light);
         }
 
-        renderLinks(chain, state, poseStack, buffers, light, overlay);
+        renderLinks(chain, state, loop, poseStack, buffers, light, overlay);
 
         DragChainBlockEntity.RenderedHook hook = chain.renderedHook(partialTick);
 
         if (hook != null) {
-            renderHook(chain, hook, poseStack, buffers, light, overlay);
+            renderHook(chain, hook, loop, poseStack, buffers, light, overlay);
         }
     }
-
 
     private void renderHook(
             DragChainBlockEntity chain,
             DragChainBlockEntity.RenderedHook hook,
+            ChainLoop loop,
             PoseStack poseStack,
             MultiBufferSource buffers,
             int light,
             int overlay
     ) {
-        BlockState state = chain.getBlockState();
-        Direction facing = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
-        DragChainBlock.Part part = state.getValue(DragChainBlock.PART);
-
-        float position = hook.progress() - 0.5F;
-        double forward = 16.0 * (chain.travelDirection() == facing ? position : -position);
-        double height = Strand.BOTTOM.height();
-        double side = part == DragChainBlock.Part.START ? -1.0 : 1.0;
-        double outward = side * forward;
-
-        if ((part == DragChainBlock.Part.START || part == DragChainBlock.Part.END) && outward > 0.0) {
-            if (outward > HOOK_WRAP) {
-                return;
-            }
-
-            double angle = outward / WRAP_RADIUS;
-            forward = side * WRAP_RADIUS * Math.sin(angle);
-            height = 8.0 - WRAP_RADIUS * Math.cos(angle);
+        Direction facing = chain.getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
+        int index = chain.index();
+        double[] point = hookPoint(loop, index, hook.progress(), chain.travelDirection() == facing);
+        
+        if (point == null) {
+            return;
         }
-
+        
+        double forward = point[0] - loop.centreH(index);
+        double height = 8.0 + point[1] - loop.centreY(index);
+        
         poseStack.pushPose();
         poseStack.translate(
                 0.5F + facing.getStepX() * (float) (forward / 16.0),
@@ -172,62 +165,124 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
     private void renderLinks(
             DragChainBlockEntity chain,
             BlockState state,
+            ChainLoop loop,
             PoseStack poseStack,
             MultiBufferSource buffers,
             int light,
             int overlay
     ) {
         Direction facing = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
-
-        double time = AnimationTickHolder.getRenderTime(chain.getLevel());
-        double travelled = -time * chain.travelSpeed() * PIXELS_PER_RPM_TICK;
-
-        BlockPos pos = chain.getBlockPos();
-        double leadingEdge = 16.0 * (pos.getX() * facing.getStepX() + pos.getZ() * facing.getStepZ());
-
-        if (facing.getAxisDirection() == Direction.AxisDirection.POSITIVE) {
-            leadingEdge += 16.0;
+        
+        if (loop.total() <= 0.0) {
+            return;
         }
-
-        double trailingEdge = leadingEdge - 16.0;
-        double shaft = leadingEdge - 8.0;
-
+        
+        int index = chain.index();
+        double moved = AnimationTickHolder.getRenderTime(chain.getLevel()) * chain.travelSpeed() * PIXELS_PER_RPM_TICK;
+        double shift = ((moved % loop.total()) + loop.total()) % loop.total();
+        double ownH = loop.centreH(index);
+        double ownY = loop.centreY(index);
+        VertexConsumer consumer = buffers.getBuffer(RenderType.cutout());
+        BakedModel link = Minecraft.getInstance().getModelManager().getModel(LINK);
+        
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
         poseStack.mulPose(Axis.YP.rotationDegrees(-yRotation(facing)));
         poseStack.translate(-0.5F, -0.5F, -0.5F);
-
-        LinkPainter painter = new LinkPainter(
-                poseStack,
-                buffers.getBuffer(RenderType.cutout()),
-                Minecraft.getInstance().getModelManager().getModel(LINK),
-                Minecraft.getInstance().getModelManager().getModel(SPROCKET),
-                light,
-                overlay,
-                travelled,
-                leadingEdge
-        );
-
-        switch (state.getValue(DragChainBlock.PART)) {
-            case MIDDLE -> {
-                painter.straight(Strand.TOP, trailingEdge, leadingEdge);
-                painter.straight(Strand.BOTTOM, trailingEdge, leadingEdge);
+        
+        for (ChainLoop.Piece piece : loop.pieces()) {
+            if (piece.owner() != index) {
+                continue;
             }
-            case START -> {
-                painter.straight(Strand.TOP, shaft, leadingEdge);
-                painter.straight(Strand.BOTTOM, shaft, leadingEdge);
-                painter.wrap(Strand.BOTTOM, shaft);
-                painter.sprocket(Strand.BOTTOM, shaft);
-            }
-            case END -> {
-                painter.straight(Strand.TOP, trailingEdge, shaft);
-                painter.straight(Strand.BOTTOM, trailingEdge, shaft);
-                painter.wrap(Strand.TOP, shaft);
-                painter.sprocket(Strand.TOP, shaft);
+            
+            long first = (long) Math.ceil((piece.start() - shift) / loop.pitch());
+            long last = (long) Math.ceil((piece.start() + piece.length() - shift) / loop.pitch());
+            
+            for (long k = first; k < last; k++) {
+                double along = shift + k * loop.pitch() - piece.start();
+                
+                poseStack.pushPose();
+                poseStack.translate(
+                    0.5F,
+                    (float) ((8.0 + piece.y(along) - ownY) / 16.0),
+                    (float) ((8.0 - (piece.h(along) - ownH)) / 16.0)
+                );
+                poseStack.mulPose(Axis.XP.rotation((float) piece.elevation(along)));
+                
+                if ((k & 1L) == 1L) {
+                    poseStack.mulPose(Axis.ZP.rotationDegrees(90.0F));
+                }
+                
+                poseStack.translate(-0.5F, -0.5F, -0.5F);
+                draw(poseStack, consumer, link, light, overlay);
+                poseStack.popPose();
             }
         }
-
+        
+        ChainLoop.Contact contact = loop.contact(index);
+        
+        if (contact != null && DragChainBlock.isPulley(state)) {
+            double turn = (contact.angle() + (shift - contact.at()) / WRAP_RADIUS) % (Math.PI / 2.0);
+            
+            poseStack.pushPose();
+            poseStack.translate(0.5F, 0.5F, 0.5F);
+            poseStack.mulPose(Axis.XP.rotation((float) turn));
+            poseStack.translate(-0.5F, -0.5F, -0.5F);
+            draw (poseStack, consumer, Minecraft.getInstance().getModelManager().getModel(SPROCKET), light, overlay);
+            poseStack.popPose();
+        }
+        
         poseStack.popPose();
+    }
+    
+    private record Step(double h, double y, double length) {
+        private static Step between(ChainLoop loop, int from) {
+            double h = loop.centreH(from + 1) - loop.centreH(from);
+            double y = loop.centreY(from + 1) - loop.centreY(from);
+            double length = Math.hypot(h, y);
+            return new Step(h / length, y / length, length);
+        }
+        
+        private double downAngle() {
+            return Math.atan2(y, h) - Math.PI / 2.0;
+        }
+    }
+    
+    private static double[] hookPoint(ChainLoop loop, int index, float progress, boolean forward) {
+        int count = loop.blocks();
+        double centreH = loop.centreH(index);
+        double centreY = loop.centreY(index);
+        
+        if (count < 2) {
+            return new double[]{centreH + 16.0 * (forward ? progress - 0.5 : 0.5 - progress), centreY - WRAP_RADIUS};
+        }
+        
+        Step in = Step.between(loop, index > 0 ? index - 1 : 0);
+        Step out = Step.between(loop, index < count - 1 ? index : count - 2);
+        double along = (forward ? progress : 1.0 - progress) * (in.length() + out.length()) / 2.0 - in.length() / 2.0;
+        
+        if (index == 0 && along < 0.0 || index == count - 1 && along > 0.0) {
+            double turned = Math.abs(along) / WRAP_RADIUS;
+            if (turned > Math.PI / 2.0) {
+                return null;
+            }
+            
+            double polar = index == 0 ? out.downAngle() - turned : in.downAngle() + turned;
+            
+            return new double[]{centreH + WRAP_RADIUS * Math.cos(polar), centreY + WRAP_RADIUS * Math.sin(polar)};
+        }
+        
+        double spanStart = index == 0 ? 0.0 : -in.length() / 2.0;
+        double spanEnd = index == count - 1 ? 0.0 : out.length() / 2.0;
+        double fraction = (along - spanStart) / (spanEnd - spanStart);
+        double from = loop.bottomFrom(index);
+        return loop.at(from + fraction * (loop.bottomTo(index) - from));
+    }
+    
+    private static void draw(PoseStack poseStack, VertexConsumer consumer, BakedModel model, int light, int overlay) {
+        Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(
+                poseStack.last(), consumer, null, model, 1.0F, 1.0F, 1.0F, light, overlay
+        );
     }
 
     private void renderPosed(
@@ -284,101 +339,6 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
         );
         KineticBlockEntityRenderer.standardKineticRotationTransform(shaft, chain, light).renderInto(poseStack,
                 buffers.getBuffer(RenderType.solid()));
-    }
-
-    private enum Strand {
-        TOP(1, 0L),
-        BOTTOM(-1, 1L);
-
-        private final int sign;
-        private final long parity;
-
-        Strand(int sign, long parity) {
-            this.sign = sign;
-            this.parity = parity;
-        }
-
-        private double height() {
-            return 8.0 + sign * WRAP_RADIUS;
-        }
-    }
-
-    private record LinkPainter(
-            PoseStack poseStack,
-            VertexConsumer consumer,
-            BakedModel link,
-            BakedModel sprocket,
-            int light,
-            int overlay,
-            double travelled,
-            double leadingEdge
-    ) {
-        private void sprocket(Strand strand, double shaft) {
-            double angle = ((travelled - strand.sign * shaft + strand.parity * PITCH) % (2.0 * PITCH)) / WRAP_RADIUS;
-
-            poseStack.pushPose();
-            poseStack.translate(0.5F, 0.5F, 0.5F);
-            poseStack.mulPose(Axis.XP.rotation((float) -angle));
-            poseStack.translate(-0.5F, -0.5F, -0.5F);
-            draw(sprocket);
-            poseStack.popPose();
-        }
-
-        private void draw(BakedModel model) {
-            Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(
-                    poseStack.last(), consumer, null, model, 1.0F, 1.0F, 1.0F, light, overlay
-            );
-        }
-
-        private void straight(Strand strand, double from, double to) {
-            double low = Math.min(strand.sign * from, strand.sign * to);
-            double high = Math.max(strand.sign * from, strand.sign * to);
-
-            forEachLink(low, high, index -> {
-                double world = strand.sign * position(index);
-                paint(strand, index, leadingEdge - world, strand.height(), 0.0);
-            });
-        }
-
-        private void wrap(Strand strand, double shaft) {
-            double start = strand.sign * shaft;
-
-            forEachLink(start, start + Math.PI * WRAP_RADIUS, index -> {
-                double angle = (position(index) - start) / WRAP_RADIUS;
-                double along = 8.0 - strand.sign * WRAP_RADIUS * Math.sin(angle);
-                double height = 8.0 + strand.sign * WRAP_RADIUS * Math.cos(angle);
-                paint(strand, index, along, height, angle);
-            });
-        }
-
-        private void forEachLink(double from, double to, LongConsumer action) {
-            long first = (long) Math.ceil((from - travelled) / PITCH);
-            long last = (long) Math.ceil((to - travelled) / PITCH);
-
-            for (long index = first; index < last; index++) {
-                action.accept(index);
-            }
-        }
-
-        private double position(long index) {
-            return travelled + index * PITCH;
-        }
-
-        private void paint(Strand strand, long index, double along, double height, double angle) {
-            poseStack.pushPose();
-            poseStack.translate(0.5F, (float) (height / 16.0), (float) (along / 16.0));
-            poseStack.mulPose(Axis.XP.rotation((float) -angle));
-
-            if (((index + strand.parity) & 1L) == 1L) {
-                poseStack.mulPose(Axis.ZP.rotationDegrees(90.0F));
-            }
-
-            poseStack.translate(-0.5F, -0.5F, -0.5F);
-
-            draw(link);
-
-            poseStack.popPose();
-        }
     }
 
     private static float yRotation(Direction facing) {

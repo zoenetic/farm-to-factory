@@ -42,9 +42,16 @@ occupies — Create does this freely — and a multiblock is fine where it fits 
 is ruled out is a machine whose footprint forces the layout around it, a rotating carousel being
 the example, because the point of a line is that the player chooses its shape.
 
-**No animal stats, for now.** No weight, condition or age. Sorting is on species and adult versus
-baby, which already exists. That rules out grading, quality tiers and the weigh crate. Reversible
-later with NeoForge data attachments.
+**We bulk-process; we don't cook.** Our recipes are the ones a factory runs in bulk: killing,
+dressing, breaking, rendering, curing, pressing, canning. Culinary end products belong to the food
+mods, Farmer's Delight above all, which we assume a player of this mod also has. Where one of them
+already has an item, ours is the same item, not a duplicate, and where one has the better recipe,
+we use theirs. Ingredients we need but don't make ourselves yet, salt for now, arrive through
+those mods.
+
+**Corpses carry stats.** A corpse knows its condition (clean, or damaged by whatever killed or
+mishandled it), when it died, and how much blood is left in it. Those decide its yields, the mess
+it makes and when it spoils, so a well-run plant pays and a careless one rots.
 
 ## The cattle line
 

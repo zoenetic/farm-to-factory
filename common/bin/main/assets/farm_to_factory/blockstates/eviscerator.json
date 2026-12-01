@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "farm_to_factory:block/eviscerator"
+    },
+    "facing=east": {
+      "model": "farm_to_factory:block/eviscerator",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "farm_to_factory:block/eviscerator",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "farm_to_factory:block/eviscerator",
+      "y": 270
+    }
+  }
+}

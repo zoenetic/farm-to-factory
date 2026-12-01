@@ -1,0 +1,7 @@
+{
+  "parent": "farm_to_factory:block/drag_chain/textures",
+  "loader": "neoforge:obj",
+  "flip_v": true,
+  "render_type": "minecraft:cutout",
+  "model": "farm_to_factory:models/block/drag_chain/start.obj"
+}

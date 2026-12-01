@@ -1,0 +1,13 @@
+{
+  "model": "minecraft:cow",
+  "texture": "minecraft:textures/entity/cow/cow.png",
+  "offset": [0, -17.5, 12],
+  "rotation": [-90, 0, 0],
+  "parts": {
+    "head": [30, 0, 15],
+    "right_hind_leg": [90, 16, 0],
+    "left_hind_leg": [90, -16, 0],
+    "right_front_leg": [-80, 10, 0],
+    "left_front_leg": [-80, -10, 0]
+  }
+}

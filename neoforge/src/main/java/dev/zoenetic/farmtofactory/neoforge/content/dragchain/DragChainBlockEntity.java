@@ -200,7 +200,7 @@ public class DragChainBlockEntity extends KineticBlockEntity {
         return controller().track.in(index(), forward(), layout());
     }
 
-    private int index() {
+    int index() {
         return index;
     }
 

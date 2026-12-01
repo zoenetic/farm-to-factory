@@ -1,0 +1,18 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "farm_to_factory:dressed_cow"
+    }
+  ],
+  "processing_time": 150,
+  "results": [
+    {
+      "count": 8,
+      "id": "minecraft:beef"
+    },
+    {
+      "id": "farm_to_factory:cow_skeleton"
+    }
+  ]
+}
