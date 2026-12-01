@@ -123,7 +123,7 @@ public class KnockingBoxBlockEntity extends KineticBlockEntity {
     }
 
     private DragChainBlockEntity chainAbove() {
-        BlockEntity above = level.getBlockEntity(getBlockPos().above());
+        BlockEntity above = level.getBlockEntity(getBlockPos().above(2));
 
         if (above instanceof DragChainBlockEntity chain) {
             return chain;

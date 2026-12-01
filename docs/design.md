@@ -51,13 +51,18 @@ later with NeoForge data attachments.
 A cross-section of the line, which is the clearest way to see it:
 
 ```
-  c c c c c c c c c c c c c      chain, overhead
-        s   s   s                stage, hung from the chain; the carcass passes through it
-  B B   f   f   f                knocking box │ funnel (routes output) or tunnel (conceals)
-  B B   d d d d d d d d d        drain, catching fluids along the floor
-  ▲
-  b                              belt feeding live animals in
+  c c c c c c c c c c c c c      chain, overhead; hooks dip half a block below it
+  : : : : : : : : : : : : :      the gap: carcasses hang through it
+  B B         s   s   s          knocking box (one block, drawn two tall) │ stages
+  B B         f   f   f          funnel (routes output) or tunnel (conceals)
+  ▲   d d d d d d d d d d d      drain, catching fluids along the floor
+  b   └ bleed rail ┘             belt feeding live animals in
 ```
+
+A hanging carcass fills a column three blocks tall below the chain, so machines along the line sit
+**one block below the chain**, not directly under it, and reach the middle of the carcass rather
+than its feet. The knocking box is a single block drawn two blocks tall, sitting half a block proud
+above and below its own space, so that its top meets the bottom of a hook.
 
 Everything is suspended from the chain except the drain and the feed belt, so the floor stays
 clear. A stage hangs from a chain block and reaches down over the carcass; beneath each stage is
@@ -75,9 +80,14 @@ whatever falls anywhere — fluids do not have to line up with stations the way 
 | boning | Mechanical Saw, `create:cutting` | frame | bones | — |
 | rendering | Basin + Mixer + heat, `create:mixing` | bones + offal | tallow, bone meal | — |
 
-Blood is not a stage. It comes off the dressing stages as a byproduct into the drain below, which
-is why there is no bleed trough and no bleeding step: the knocking box is a **black box** — animal
-in, carcass out, nothing visible and nothing messy. That keeps the killing off-screen, which is
+Blood is not a stage. It belongs to the **dead cow**: the box sticks the animal off-screen, and the
+carcass bleeds as it rides the chain, as it does in a real plant, where a stuck animal hangs on a
+**bleed rail** for several minutes before anything else is done to it. A drain under that stretch
+collects the blood. Players choose how long the bleed rail is, and the choice has teeth: whatever
+the carcass has not bled by the time it reaches a stage is **spilled as mess at that stage**. A
+short bleed rail works, but it makes for a dirty plant. Skinned and dressed carcasses only drip, for
+looks. The knocking box stays a **black box** — animal in, carcass out, nothing visible and nothing
+messy. That keeps the killing off-screen, which is
 what the no-gore line means in practice, and it dissolves the geometry problem that an animal is
 1.5 blocks long and a block is not, because the animal is simply inside an opaque model.
 
@@ -126,8 +136,8 @@ can be built and looked at.
 The one new mechanic, and the most expensive thing in the mod.
 
 Spatially it is a Create belt mounted overhead. Short chains with hooks hang beneath it; a hook
-dips into the block space below, so a station sitting directly under the run gets its carcass
-taken or delivered as a hook passes. Cargo hangs *below* the chain, which is what keeps the floor
+dips half a block below it and the carcass hangs three blocks deep, so a station sitting one block
+below the run gets its carcass taken or delivered as a hook passes. Cargo hangs *below* the chain, which is what keeps the floor
 clear for the trough.
 
 **It carries `ItemStack`s on hooks, not entities.** You do not hook a live cow. This is an
@@ -147,15 +157,17 @@ falls to the drain on the floor. The slot beneath a stage takes a **funnel**, wh
 filters, or a **tunnel**, which only conceals the underside — the tunnel is purely cosmetic, and
 an untunnelled run just looks grim rather than costing anything.
 
-**Implementation:** independent per-block segments, each holding one hook and handing off to its
-neighbour, with shafts at the ends as decoration. Not belt-style runs between two shafts — that is
-the authentic Create construction ritual, but it means mirroring Create's belt internals (segment
-math, a controller block entity, an inventory shared across the run) which is some of the hairiest
-code in that mod. Per-block looks identical and costs a fraction.
+**Implementation:** built like a belt, by running chains between two shafts, and owned like one:
+the run's back block is its controller and holds every hook, at positions measured along the whole
+run. Per-block segments that handed hooks to their neighbours were tried first and dropped,
+because every hand-off was a moment the server had to correct the client, and the hooks visibly
+slipped at block boundaries. With one owner, the client predicts motion on its own and only takes a
+correction when it has drifted by half a block.
 
-**One hook per chain block** in v1, so hook spacing versus station spacing cannot become a
-throughput puzzle before the mechanic works. Spacing is an advanced concern to add deliberately
-later, not to inherit by accident.
+Hooks are added one at a time and **cycle**: one reaching the end of the run returns over the top,
+out of sight, and reappears at the start. A hook keeps **a block's distance** from the hook ahead,
+which is the queue; a hook under a stage that wants it stops at the block centre. The links are
+drawn as discrete moving links, and they wrap round a sprocket on each end shaft.
 
 **Interop falls out:** a funnel against a chain block inserts and extracts as it would on a belt,
 and the end of a run drops its cargo — so the wet-to-dry handoff needs no block of its own, and a
@@ -195,13 +207,14 @@ Also accept: a Packager will happily box up a carcass. Harmless, faintly absurd.
 
 Cartoony, and that is a budget decision as much as a tonal one.
 
-A carcass is **the cow, upside down, legs in the air, Xs for eyes.** It reads instantly at a
-glance on a moving line, which a realistic carcass would not, and it is funny in the register the
-mod wants. It also collapses the art cost: *skinned* and *dressed* are retextures of that same
-flipped silhouette — pinker, then barer — so only the frame needs new geometry. Four hanging
-states become one model, three textures and a ribcage.
-
-The geometry is ours to rebuild; the textures need drawing rather than lifting from vanilla.
+A carcass on a hook is **the cow, hung head down by its hind legs**, which meet at the hook — how
+a real carcass hangs on a gambrel through the whole dressing line. It is drawn with the game's own
+cow model at render time, posed by a small data file per carcass item
+(`assets/<ns>/carcass_poses/<item>.json`: model layer, texture, a whole-body rotation and offset,
+and per-part rotations added to the rest pose), so nothing of Mojang's is copied: the dead cow uses
+the vanilla texture by reference, and *skinned* and *dressed* are our own textures on that same
+silhouette. Resource packs can repose or retexture them, and F3+T reloads a pose in place, which is
+how poses are tuned.
 
 No gore. The vocabulary does the work.
 
@@ -222,8 +235,12 @@ Recorded so they are not re-argued.
 - **A carcass does not contain its outputs.** Create's Unpackager would dress it.
 - **Create's sequenced assembly is not used.**
 - **Four dressing stages, one output each**, with three intermediates, visibly diminishing.
-- **The knocking box is a black box** — animal in, carcass out. No bleeding stage, no bleed
-  trough, nothing visible inside. The drain under the dressing run is the only fluid collector.
+- **The knocking box is a black box** — animal in, carcass out, nothing visible inside. Bleeding
+  is not a stage either: the dead cow bleeds as it rides the chain, and the drain is the only
+  fluid collector, under the bleed rail as well as the dressing run.
+- **Unbled blood becomes mess at the stages**, so the length of the bleed rail is a real choice.
+- **Machines sit one block below the chain**, because a hanging carcass is three blocks deep. The
+  knocking box is drawn two blocks tall, offset half a block, so its top meets a hook.
 - **Stages need no spacing**, and **the tunnel is purely cosmetic**; an open run only looks grim.
 - **Stages hang from the chain**, as attachments, rather than standing on the floor.
 - **Valid targets come from a tag**, not a class check.
@@ -274,7 +291,7 @@ stations, carcasses on chains past stations, the same grammar one layer apart.
 **The slurry floor** — pens standing on it emit slurry as a fluid, pipeable to crops. Passive, no
 UI, and the reason to build a barn rather than a holding pen.
 
-**Blood meal** from the bleed trough's blood, closing a fertiliser loop back to the crops.
+**Blood meal** from the drained blood, closing a fertiliser loop back to the crops.
 
 **Pigs** second. Thematically the strongest — confinement, slatted floors, slurry, dehairing,
 singeing, lard, nothing wasted — and in reality far more automated than cattle, so the machines

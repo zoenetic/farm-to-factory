@@ -20,7 +20,7 @@ public final class HidePullerTests {
     @GameTest(template = Helpers.TEMPLATE, timeoutTicks = 400)
     public static void aHidePullerSkinsACarcass(GameTestHelper helper) {
         Helpers.placeChainRig(helper);
-        helper.setBlock(Helpers.FIRST.below(), FarmToFactoryBlocks.HIDE_PULLER.get());
+        helper.setBlock(Helpers.FIRST.below(2), FarmToFactoryBlocks.HIDE_PULLER.get());
 
         DragChainBlockEntity chain = (DragChainBlockEntity) helper.getBlockEntity(Helpers.FIRST);
         helper.assertTrue(chain != null, "the chain has no block entity");
@@ -30,7 +30,7 @@ public final class HidePullerTests {
                 "the hook refused a carcass");
 
         helper.succeedWhen(() -> {
-            HidePullerBlockEntity puller = (HidePullerBlockEntity) helper.getBlockEntity(Helpers.FIRST.below());
+            HidePullerBlockEntity puller = (HidePullerBlockEntity) helper.getBlockEntity(Helpers.FIRST.below(2));
             helper.assertTrue(puller != null, "the hide puller has no block entity");
 
             boolean leather = false;

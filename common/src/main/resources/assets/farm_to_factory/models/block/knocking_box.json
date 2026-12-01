@@ -1,8 +1,23 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "minecraft:block/block",
   "textures": {
+    "particle": "minecraft:block/blast_furnace_side",
     "front": "minecraft:block/blast_furnace_front_on",
     "side": "minecraft:block/blast_furnace_side",
     "top": "minecraft:block/blast_furnace_top"
-  }
+  },
+  "elements": [
+    {
+      "from": [0, -8, 0],
+      "to": [16, 24, 16],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#front"},
+        "east": {"uv": [0, 0, 16, 16], "texture": "#side"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#side"},
+        "west": {"uv": [0, 0, 16, 16], "texture": "#side"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#top"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#top"}
+      }
+    }
+  ]
 }

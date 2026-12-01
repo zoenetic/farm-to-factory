@@ -17,7 +17,7 @@ public class EvisceratorTests {
     @GameTest(template = Helpers.TEMPLATE, timeoutTicks = 400)
     public static void anEvisceratorGutsASkinnedCarcass(GameTestHelper helper) {
         Helpers.placeChainRig(helper);
-        helper.setBlock(Helpers.FIRST.below(), FarmToFactoryBlocks.EVISCERATOR.get());
+        helper.setBlock(Helpers.FIRST.below(2), FarmToFactoryBlocks.EVISCERATOR.get());
 
         DragChainBlockEntity chain = (DragChainBlockEntity) helper.getBlockEntity(Helpers.FIRST);
         helper.assertTrue(chain != null, "the chain has no block entity");
@@ -27,7 +27,7 @@ public class EvisceratorTests {
                 "the hook refused a skinned carcass");
 
         helper.succeedWhen(() -> {
-            StageBlockEntity stage = (StageBlockEntity) helper.getBlockEntity(Helpers.FIRST.below());
+            StageBlockEntity stage = (StageBlockEntity) helper.getBlockEntity(Helpers.FIRST.below(2));
             helper.assertTrue(stage != null, "the eviscerator has no block entity");
 
             boolean offal = false;

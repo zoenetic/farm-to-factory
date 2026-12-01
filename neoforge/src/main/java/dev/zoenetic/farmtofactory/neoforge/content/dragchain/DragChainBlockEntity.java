@@ -1,21 +1,24 @@
 package dev.zoenetic.farmtofactory.neoforge.content.dragchain;
 
+import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.kinetics.base.HorizontalKineticBlock;
 import com.simibubi.create.content.kinetics.base.IRotate;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
-import dev.zoenetic.farmtofactory.neoforge.content.hidepuller.HidePullerBlockEntity;
 import dev.zoenetic.farmtofactory.neoforge.content.stage.StageBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.IItemHandler;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class DragChainBlockEntity extends KineticBlockEntity {
@@ -24,6 +27,10 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
     private final IItemHandler handler = new LoadHandler();
     private final HookTrack track = new HookTrack();
+    private BlockPos toController = BlockPos.ZERO;
+    private int index;
+    private List<BlockPos> path = List.of();
+    private boolean dismantling;
 
     public DragChainBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -44,7 +51,7 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
     public float position() {
         HookTrack.Hook hook = hook();
-        return hook == null ? 0.0F : HookTrack.progress(hook.position, index(), forward());
+        return hook == null ? 0.0F : layout().progress(hook.position, index(), forward());
     }
 
     public record RenderedHook(float progress, ItemStack load) {
@@ -52,13 +59,13 @@ public class DragChainBlockEntity extends KineticBlockEntity {
 
     public RenderedHook renderedHook(float partialTick) {
         DragChainBlockEntity controller = controller();
-        return controller.track.rendered(index(), forward(), partialTick, controller.runLength());
+        return controller.track.rendered(index(), forward(), partialTick, layout());
     }
 
     public boolean addHook() {
         DragChainBlockEntity controller = controller();
 
-        if (!controller.track.add(index(), forward())) {
+        if (!controller.track.add(index(), forward(), layout())) {
             return false;
         }
 
@@ -102,17 +109,60 @@ public class DragChainBlockEntity extends KineticBlockEntity {
         return taken;
     }
 
-    public List<ItemStack> removeHooks() {
-        DragChainBlockEntity controller = controller();
-        List<HookTrack.Hook> removed = index() == 0
-                ? controller.track.removeAll()
-                : controller.track.removeIn(index(), forward());
+    public void join(BlockPos controller, int index) {
+        this.toController = controller.subtract(worldPosition);
+        this.index = index;
 
-        if (!removed.isEmpty()) {
-            controller.notifyUpdate();
+        if (index != 0) {
+            path = List.of();
         }
 
-        return HookTrack.drops(removed);
+        notifyUpdate();
+    }
+
+    public void lay(List<BlockPos> route) {
+        path = route.stream().map(pos -> pos.subtract(worldPosition)).toList();
+        notifyUpdate();
+    }
+
+    public List<BlockPos> route() {
+        DragChainBlockEntity controller = controller();
+        if (controller.path.isEmpty()) {
+            return List.of(controller.worldPosition);
+        }
+
+        return controller.path.stream().map(controller.worldPosition::offset).toList();
+    }
+
+    public List<ItemStack> dismantle() {
+        DragChainBlockEntity controller = controller();
+        if (level == null || level.isClientSide || controller.dismantling) {
+            return List.of();
+        }
+
+        controller.dismantling = true;
+
+        List<BlockPos> route = route();
+        List<ItemStack> drops = new ArrayList<>(HookTrack.drops(controller.track.removeAll()));
+        drops.add(new ItemStack(Items.CHAIN, route.size()));
+
+        if (DragChainBlock.isPulley(getBlockState())) {
+            drops.add(AllBlocks.SHAFT.asStack());
+        }
+
+        for (BlockPos pos : route) {
+            BlockState state = level.getBlockState(pos);
+            if (pos.equals(worldPosition) || !(state.getBlock() instanceof DragChainBlock)) {
+                continue;
+            }
+
+            BlockState replacement = DragChainBlock.isPulley(state)
+                    ? DragChainRun.shaftFor(state)
+                    : Blocks.AIR.defaultBlockState();
+            level.setBlock(pos, replacement, Block.UPDATE_ALL);
+        }
+
+        return drops;
     }
 
     @Override
@@ -123,23 +173,7 @@ public class DragChainBlockEntity extends KineticBlockEntity {
             return;
         }
 
-        int length = runLength();
-        boolean forward = forward();
-
-        if (!level.isClientSide()) {
-            List<HookTrack.Hook> stranded = track.removeOutside(length, forward);
-
-            for (ItemStack drop : HookTrack.drops(stranded)) {
-                BlockPos at = worldPosition.relative(facing(), length);
-                Containers.dropItemStack(level, at.getX(), at.getY(), at.getZ(), drop);
-            }
-
-            if (!stranded.isEmpty()) {
-                notifyUpdate();
-            }
-        }
-
-        track.move(Math.abs(getSpeed()) / TRAVEL_DIVISOR, forward, length, this::holds);
+        track.move(Math.abs(getSpeed()) / TRAVEL_DIVISOR, forward(), layout(), this::holds);
     }
 
     public float travelSpeed() {
@@ -152,58 +186,64 @@ public class DragChainBlockEntity extends KineticBlockEntity {
         return travelSpeed() < 0.0F ? facing.getOpposite() : facing;
     }
 
+    public void adoptHooks(DragChainBlockEntity from, HookTrack.Layout before, HookTrack.Layout after, int shift) {
+        track.absorb(from.track, before, after, shift);
+        from.notifyUpdate();
+        notifyUpdate();
+    }
+
     private boolean forward() {
         return travelSpeed() >= 0.0F;
     }
 
-    private Direction facing() {
-        return getBlockState().getValue(HorizontalKineticBlock.HORIZONTAL_FACING);
-    }
-
     private HookTrack.Hook hook() {
-        return controller().track.in(index(), forward());
+        return controller().track.in(index(), forward(), layout());
     }
 
     private int index() {
-        Direction back = facing().getOpposite();
-        int index = 0;
-
-        while (index < DragChainRun.MAX_LENGTH - 1 && inRun(worldPosition.relative(back, index + 1))) {
-            index++;
-        }
-
         return index;
     }
 
     private DragChainBlockEntity controller() {
-        BlockPos at = worldPosition.relative(facing().getOpposite(), index());
+        BlockPos at = worldPosition.offset(toController);
         return level.getBlockEntity(at) instanceof DragChainBlockEntity controller ? controller : this;
     }
 
-    private int runLength() {
-        int length = 1;
-
-        while (length < DragChainRun.MAX_LENGTH && inRun(worldPosition.relative(facing(), length))) {
-            length++;
-        }
-
-        return length;
+    private HookTrack.Layout layout() {
+        return HookTrack.Layout.of(route());
     }
 
-    private boolean inRun(BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof DragChainBlockEntity other && other.facing() == facing();
+    private static boolean flat(List<BlockPos> route, int block) {
+        int y = route.get(block).getY();
+        boolean in = block == 0 || route.get(block - 1).getY() == y;
+        boolean out = block + 1 == route.size() || route.get(block + 1).getY() == y;
+        return in && out;
     }
 
     private boolean holds(int block, ItemStack load) {
-        BlockPos below = worldPosition.relative(facing(), block).below();
+        List<BlockPos> route = route();
+
+        if (!flat(route, block)) {
+            return false;
+        }
+
+        BlockPos below = route.get(block).below(2);
         return level.getBlockEntity(below) instanceof StageBlockEntity stage && stage.accepts(load);
     }
 
 
     @Override
-    public List<BlockPos>
-    addPropagationLocations(IRotate block, BlockState state, List<BlockPos> neighbours) {
-        return super.addPropagationLocations(block, state, neighbours);
+    public List<BlockPos> addPropagationLocations(IRotate block, BlockState state, List<BlockPos> neighbours) {
+        List<BlockPos> route = route();
+        if (index > 0 && !neighbours.contains(route.get(index - 1))) {
+            neighbours.add(route.get(index - 1));
+        }
+
+        if (index + 1 < route.size() && !neighbours.contains(route.get(index + 1))) {
+            neighbours.add(route.get(index + 1));
+        }
+
+        return neighbours;
     }
 
     @Override
@@ -215,33 +255,29 @@ public class DragChainBlockEntity extends KineticBlockEntity {
             boolean connectedViaAxes,
             boolean connectedViaCogs
     ) {
-        if (!(other.getBlock() instanceof DragChainBlock)) {
+        if (!(target instanceof DragChainBlockEntity chain) || chain.controller() != controller()) {
             return 0.0F;
         }
 
-        Direction.Axis travel = state.getValue(HorizontalKineticBlock.HORIZONTAL_FACING).getAxis();
-        if (other.getValue(HorizontalKineticBlock.HORIZONTAL_FACING).getAxis() != travel) {
-            return 0.0F;
-        }
-
-        Direction step = Direction.fromDelta(diff.getX(), diff.getY(), diff.getZ());
-        if (step == null || step.getAxis() != travel) {
-            return 0.0F;
-        }
-
-        return 1.0F;
+        return Math.abs(chain.index - index) == 1 ? 1.0F : 0.0F;
     }
 
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        tag.putLong("Controller", toController.asLong());
+        tag.putInt("Index", index);
+        tag.putLongArray("Path", path.stream().mapToLong(BlockPos::asLong).toArray());
         track.write(tag, registries);
     }
 
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
-        track.read(tag, registries, clientPacket && level != null ? runLength() : 0);
+        toController = BlockPos.of(tag.getLong("Controller"));
+        index = tag.getInt("Index");
+        path = Arrays.stream(tag.getLongArray("Path")).mapToObj(BlockPos::of).toList();
+        track.read(tag, registries, clientPacket && level != null ? layout().total() : 0.0F);
     }
 
     @Override

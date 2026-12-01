@@ -1,6 +1,7 @@
 package dev.zoenetic.farmtofactory.neoforge.content.dragchain;
 
 import dev.zoenetic.farmtofactory.neoforge.registry.FarmToFactoryItems;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -33,12 +34,64 @@ final class HookTrack {
         }
     }
 
-    static int blockOf(float position, boolean forward) {
-        return forward ? (int) Math.floor(position) : (int) Math.ceil(position) - 1;
-    }
+    record Layout(float[] starts, float[] lengths, float total) {
 
-    static float progress(float position, int block, boolean forward) {
-        return forward ? position - block : block + 1 - position;
+        static Layout of(List<BlockPos> route) {
+            int count = route.size();
+            float[] lengths = new float[count];
+
+            for (int i = 0; i < count; i++) {
+                double in = i > 0 ? step(route, i - 1) : count > 1 ? step(route, 0) : 1.0;
+                double out = i + 1 < count ? step(route, i) : in;
+                lengths[i] = (float) (in + out) / 2.0F;
+            }
+
+            return of(lengths);
+        }
+
+        private static double step(List<BlockPos> route, int from) {
+            return Math.sqrt(route.get(from).distSqr(route.get(from + 1)));
+        }
+
+        static Layout of(float[] lengths) {
+            float[] starts = new float[lengths.length];
+            float total = 0.0F;
+
+            for (int i = 0; i < lengths.length; i++) {
+                starts[i] = total;
+                total += lengths[i];
+            }
+
+            return new Layout(starts, lengths, total);
+        }
+
+        int blockOf(float position, boolean forward) {
+            for (int i = 0; i < starts.length; i++) {
+                float end = starts[i] + lengths[i];
+                boolean inside = forward
+                        ? position >= starts[i] && position < end
+                        : position > starts[i] && position <= end;
+
+                if (inside) {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        float progress(float position, int block, boolean forward) {
+            float fraction = (position - starts[block]) / lengths[block];
+            return forward ? fraction : 1.0F - fraction;
+        }
+
+        float entry(int block, boolean forward) {
+            return forward ? starts[block] : starts[block] + lengths[block];
+        }
+
+        float centre(int block) {
+            return starts[block] + lengths[block] / 2.0F;
+        }
     }
 
     static List<ItemStack> drops(List<Hook> removed) {
@@ -55,9 +108,9 @@ final class HookTrack {
         return drops;
     }
 
-    Hook in(int block, boolean forward) {
+    Hook in(int block, boolean forward, Layout layout) {
         for (Hook hook : hooks) {
-            if (blockOf(hook.position, forward) == block) {
+            if (layout.blockOf(hook.position, forward) == block) {
                 return hook;
             }
         }
@@ -65,28 +118,27 @@ final class HookTrack {
         return null;
     }
 
-    boolean add(int block, boolean forward) {
-        if (in(block, forward) != null) {
+    void absorb(HookTrack other, Layout from, Layout to, int shift) {
+        List<Hook> moving = new ArrayList<>(other.hooks);
+        other.hooks.clear();
+
+        for (Hook hook : moving) {
+            int block = Math.max(0, from.blockOf(hook.position, true));
+            float fraction = (hook.position - from.starts()[block]) / from.lengths()[block];
+            hook.position = to.starts()[block + shift] + fraction * to.lengths()[block + shift];
+            hooks.add(hook);
+        }
+
+        nextId = Math.max(nextId, other.nextId);
+    }
+
+    boolean add(int block, boolean forward, Layout layout) {
+        if (in(block, forward, layout) != null) {
             return false;
         }
 
-        hooks.add(new Hook(nextId++, forward ? block : block + 1.0F));
+        hooks.add(new Hook(nextId++, layout.entry(block, forward)));
         return true;
-    }
-
-    List<Hook> removeIn(int block, boolean forward) {
-        List<Hook> removed = new ArrayList<>();
-        hooks.removeIf(hook -> blockOf(hook.position, forward) == block && removed.add(hook));
-        return removed;
-    }
-
-    List<Hook> removeOutside(int length, boolean forward) {
-        List<Hook> removed = new ArrayList<>();
-        hooks.removeIf(hook -> {
-            int block = blockOf(hook.position, forward);
-            return (block < 0 || block >= length) && removed.add(hook);
-        });
-        return removed;
     }
 
     List<Hook> removeAll() {
@@ -95,7 +147,7 @@ final class HookTrack {
         return removed;
     }
 
-    void move(float step, boolean forward, int length, BiPredicate<Integer, ItemStack> holds) {
+    void move(float step, boolean forward, Layout layout, BiPredicate<Integer, ItemStack> holds) {
         for (Hook hook : hooks) {
             hook.velocity = 0.0F;
         }
@@ -104,8 +156,9 @@ final class HookTrack {
             return;
         }
 
+        float total = layout.total();
         List<Hook> order = new ArrayList<>(hooks);
-        order.sort(Comparator.comparingDouble(hook -> travelled(hook, forward, length)));
+        order.sort(Comparator.comparingDouble(hook -> travelled(hook, forward, total)));
         int count = order.size();
         float[] before = new float[count];
 
@@ -117,7 +170,7 @@ final class HookTrack {
         float widest = -1.0F;
 
         for (int i = 0; i < count; i++) {
-            float gap = gapAhead(order, i, forward, length);
+            float gap = gapAhead(order, i, forward, total);
 
             if (gap > widest) {
                 widest = gap;
@@ -126,27 +179,27 @@ final class HookTrack {
         }
 
         for (int k = 0; k < count; k++) {
-            Hook hook = order.get(Math.floorMod(leader - k, count));
-            float advance = count > 1 ? Math.min(step, gapAhead(order, Math.floorMod(leader - k, count), forward,
-                    length) - SPACING)
-                    : step;
-            int block = blockOf(hook.position, forward);
+            int at = Math.floorMod(leader - k, count);
+            Hook hook = order.get(at);
+            float advance = count > 1 ? Math.min(step, gapAhead(order, at, forward, total) - SPACING) : step;
+            int block = layout.blockOf(hook.position, forward);
 
-            if (holds.test(block, hook.load)) {
-                float toCentre = 0.5F - progress(hook.position, block, forward);
+            if (block >= 0 && holds.test(block, hook.load)) {
+                float centre = layout.centre(block);
+                float toCentre = forward ? centre - hook.position : hook.position - centre;
 
                 if (toCentre <= 0.0F) {
                     continue;
                 }
 
                 if (advance >= toCentre) {
-                    hook.position = block + 0.5F;
+                    hook.position = centre;
                     continue;
                 }
             }
 
             if (advance > 0.0F) {
-                hook.position = wrap(hook.position + (forward ? advance : -advance), forward, length);
+                hook.position = wrap(hook.position + (forward ? advance : -advance), forward, total);
             }
         }
 
@@ -154,22 +207,22 @@ final class HookTrack {
             Hook hook = order.get(i);
             float moved = hook.position - before[i];
 
-            if (moved > length / 2.0F) {
-                moved -= length;
-            } else if (moved < -length / 2.0F) {
-                moved += length;
+            if (moved > total / 2.0F) {
+                moved -= total;
+            } else if (moved < -total / 2.0F) {
+                moved += total;
             }
 
             hook.velocity = moved;
         }
     }
 
-    DragChainBlockEntity.RenderedHook rendered(int block, boolean forward, float partialTick, int length) {
+    DragChainBlockEntity.RenderedHook rendered(int block, boolean forward, float partialTick, Layout layout) {
         for (Hook hook : hooks) {
-            float position = wrap(hook.position + hook.velocity * partialTick, forward, length);
+            float position = wrap(hook.position + hook.velocity * partialTick, forward, layout.total());
 
-            if (blockOf(position, forward) == block) {
-                return new DragChainBlockEntity.RenderedHook(progress(position, block, forward), hook.load);
+            if (layout.blockOf(position, forward) == block) {
+                return new DragChainBlockEntity.RenderedHook(layout.progress(position, block, forward), hook.load);
             }
         }
 
@@ -195,7 +248,7 @@ final class HookTrack {
         tag.putInt("NextHook", nextId);
     }
 
-    void read(CompoundTag tag, HolderLookup.Provider registries, int mergeLength) {
+    void read(CompoundTag tag, HolderLookup.Provider registries, float mergeLength) {
         Map<Integer, Hook> known = new HashMap<>();
 
         for (Hook hook : hooks) {
@@ -214,7 +267,7 @@ final class HookTrack {
 
             Hook previous = known.get(hook.id);
 
-            if (mergeLength > 0 && previous != null && drift(previous.position, hook.position, mergeLength) < MAX_DRIFT) {
+            if (mergeLength > 0.0F && previous != null && drift(previous.position, hook.position, mergeLength) < MAX_DRIFT) {
                 hook.position = previous.position;
                 hook.velocity = previous.velocity;
             }
@@ -225,29 +278,29 @@ final class HookTrack {
         nextId = tag.getInt("NextHook");
     }
 
-    private static float drift(float a, float b, int length) {
+    private static float drift(float a, float b, float total) {
         float apart = Math.abs(a - b);
-        return Math.min(apart, length - apart);
+        return Math.min(apart, total - apart);
     }
 
-    private static float travelled(Hook hook, boolean forward, int length) {
-        return forward ? hook.position : length - hook.position;
+    private static float travelled(Hook hook, boolean forward, float total) {
+        return forward ? hook.position : total - hook.position;
     }
 
-    private static float gapAhead(List<Hook> order, int index, boolean forward, int length) {
+    private static float gapAhead(List<Hook> order, int index, boolean forward, float total) {
         Hook hook = order.get(index);
         Hook ahead = order.get((index + 1) % order.size());
-        float gap = travelled(ahead, forward, length) - travelled(hook, forward, length);
-        return gap <= 0.0F ? gap + length : gap;
+        float gap = travelled(ahead, forward, total) - travelled(hook, forward, total);
+        return gap <= 0.0F ? gap + total : gap;
     }
 
-    private static float wrap(float position, boolean forward, int length) {
-        if (forward && position >= length) {
-            return position - length;
+    private static float wrap(float position, boolean forward, float total) {
+        if (forward && position >= total) {
+            return position - total;
         }
 
         if (!forward && position <= 0.0F) {
-            return position + length;
+            return position + total;
         }
 
         return position;

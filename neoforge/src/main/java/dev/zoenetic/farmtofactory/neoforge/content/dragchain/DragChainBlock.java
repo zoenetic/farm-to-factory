@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -27,16 +28,19 @@ public class DragChainBlock extends HorizontalKineticBlock implements IBE<DragCh
 
     public DragChainBlock(Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(PART, Part.MIDDLE));
+        registerDefaultState(defaultBlockState().setValue(PART, Part.MIDDLE).setValue(SLOPED, false));
     }
 
     private static final VoxelShape CHAIN_Z = Block.box(6.0, 3.0, 0.0, 10.0, 13.0, 16.0);
     private static final VoxelShape CHAIN_X = Block.box(0.0, 3.0, 6.0, 16.0, 13.0, 10.0);
+    private static final VoxelShape BAND_Z = Block.box(6.0, 0.0, 0.0, 10.0, 16.0, 16.0);
+    private static final VoxelShape BAND_X = Block.box(0.0, 0.0, 6.0, 16.0, 16.0, 10.0);
 
     public enum Part implements StringRepresentable {
         MIDDLE("middle"),
         START("start"),
-        END("end");
+        END("end"),
+        JOINT("joint");
 
         private final String name;
 
@@ -51,16 +55,22 @@ public class DragChainBlock extends HorizontalKineticBlock implements IBE<DragCh
     }
 
     public static final EnumProperty<Part> PART = EnumProperty.create("part", Part.class);
+    public static final BooleanProperty SLOPED = BooleanProperty.create("sloped");
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(PART);
+        builder.add(PART, SLOPED);
     }
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return state.getValue(HORIZONTAL_FACING).getAxis() == Direction.Axis.X ? CHAIN_X : CHAIN_Z;
+        boolean tall = state.getValue(SLOPED) || state.getValue(PART) == Part.JOINT;
+        if (state.getValue(HORIZONTAL_FACING).getAxis() == Direction.Axis.X) {
+            return tall ? BAND_X : CHAIN_X;
+        }
+
+        return tall ? BAND_Z : CHAIN_Z;
     }
 
     @Override
@@ -78,6 +88,15 @@ public class DragChainBlock extends HorizontalKineticBlock implements IBE<DragCh
         return face.getAxis() == getRotationAxis(state);
     }
 
+    public static boolean isEnd(BlockState state) {
+        Part part = state.getValue(PART);
+        return part == Part.START || part == Part.END;
+    }
+
+    public static boolean isPulley(BlockState state) {
+        return isEnd(state) || state.getValue(PART) == Part.JOINT;
+    }
+
     @Override
     public Class<DragChainBlockEntity> getBlockEntityClass() {
         return DragChainBlockEntity.class;
@@ -92,11 +111,10 @@ public class DragChainBlock extends HorizontalKineticBlock implements IBE<DragCh
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock())) {
             withBlockEntityDo(level, pos, chain -> {
-                for (ItemStack drop : chain.removeHooks()) {
+                for (ItemStack drop : chain.dismantle()) {
                     Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), drop);
                 }
             });
-            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(Items.CHAIN));
         }
 
         super.onRemove(state, level, pos, newState, movedByPiston);

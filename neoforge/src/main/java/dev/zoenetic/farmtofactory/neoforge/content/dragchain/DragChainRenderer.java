@@ -8,10 +8,13 @@ import com.simibubi.create.content.kinetics.base.IRotate;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.content.logistics.box.PackageItem;
 import dev.zoenetic.farmtofactory.FarmToFactory;
+import dev.zoenetic.farmtofactory.neoforge.content.carcass.CarcassPose;
+import dev.zoenetic.farmtofactory.neoforge.content.carcass.CarcassPoses;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -24,6 +27,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.function.LongConsumer;
 
@@ -74,7 +79,6 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
     }
 
 
-
     private void renderHook(
             DragChainBlockEntity chain,
             DragChainBlockEntity.RenderedHook hook,
@@ -93,7 +97,7 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
         double side = part == DragChainBlock.Part.START ? -1.0 : 1.0;
         double outward = side * forward;
 
-        if (part != DragChainBlock.Part.MIDDLE && outward > 0.0) {
+        if ((part == DragChainBlock.Part.START || part == DragChainBlock.Part.END) && outward > 0.0) {
             if (outward > HOOK_WRAP) {
                 return;
             }
@@ -127,8 +131,13 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
         ItemStack load = hook.load();
 
         if (!load.isEmpty()) {
-            float hang = PackageItem.isPackage(load) ? PackageItem.getHookDistance(load) : DEFAULT_LOAD_DROP;
-            renderItem(load, (float) (HOOK_TOP / 16.0) + hang, chain, poseStack, buffers, light, overlay);
+            CarcassPose pose = CarcassPoses.INSTANCE.pose(load);
+            if (pose != null) {
+                renderPosed(pose, facing, poseStack, buffers, light, overlay);
+            } else {
+                float hang = PackageItem.isPackage(load) ? PackageItem.getHookDistance(load) : DEFAULT_LOAD_DROP;
+                renderItem(load, (float) (HOOK_TOP / 16.0) + hang, chain, poseStack, buffers, light, overlay);
+            }
         }
 
         poseStack.popPose();
@@ -217,6 +226,46 @@ public class DragChainRenderer implements BlockEntityRenderer<DragChainBlockEnti
                 painter.sprocket(Strand.TOP, shaft);
             }
         }
+
+        poseStack.popPose();
+    }
+
+    private void renderPosed(
+            CarcassPose pose,
+            Direction facing,
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            int light,
+            int overlay
+    ) {
+        ModelPart model = CarcassPoses.INSTANCE.model(pose);
+        model.getAllParts().forEach(ModelPart::resetPose);
+
+        pose.parts().forEach((name, rotation) -> {
+            if (model.hasChild(name)) {
+                ModelPart part = model.getChild(name);
+                part.xRot += (float) Math.toRadians(rotation.x());
+                part.yRot += (float) Math.toRadians(rotation.y());
+                part.zRot += (float) Math.toRadians(rotation.z());
+            }
+        });
+
+        Vector3f offset = pose.offset();
+        Vector3f rotation = pose.rotation();
+
+        poseStack.pushPose();
+        poseStack.translate(0.0F, (float) (-HOOK_TOP / 16.0), 0.0F);
+        poseStack.mulPose(Axis.YP.rotationDegrees(-yRotation(facing)));
+        poseStack.translate(offset.x() / 16.0F, offset.y() / 16.0F, offset.z() / 16.0F);
+        poseStack.mulPose(new Quaternionf().rotationZYX(
+                (float) Math.toRadians(rotation.z()),
+                (float) Math.toRadians(rotation.y()),
+                (float) Math.toRadians(rotation.x())
+        ));
+        poseStack.scale(-1.0F, -1.0F, 1.0F);
+        poseStack.translate(0.0F, -1.501F, 0.0F);
+
+        model.render(poseStack, buffers.getBuffer(RenderType.entityCutoutNoCull(pose.texture())), light, overlay);
 
         poseStack.popPose();
     }

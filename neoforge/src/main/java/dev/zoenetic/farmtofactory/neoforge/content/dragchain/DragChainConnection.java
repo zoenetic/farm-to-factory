@@ -5,6 +5,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
@@ -32,13 +33,32 @@ public final class DragChainConnection {
 
         ItemStack held = event.getItemStack();
         BlockPos clicked = event.getPos();
-        if (!held.is(Items.CHAIN) || !DragChainRun.isShaft(level.getBlockState(clicked))) {
+
+        if (!held.is(Items.CHAIN)) {
+            return;
+        }
+
+        Player player = event.getEntity();
+        int available = player.isCreative() ? Integer.MAX_VALUE : held.getCount();
+        BlockState state = level.getBlockState(clicked);
+
+        if (state.getBlock() instanceof DragChainBlock) {
+            if (DragChainRun.extend(level, clicked, event.getFace())) {
+                event.setCanceled(true);
+                spend(player, held, 1);
+            } else if (DragChainBlock.isEnd(state)) {
+                event.setCanceled(true);
+                SELECTIONS.put(player.getUUID(), clicked);
+            }
+
+            return;
+        }
+
+        if (!DragChainRun.isShaft(state)) {
             return;
         }
 
         event.setCanceled(true);
-
-        Player player = event.getEntity();
         BlockPos first = SELECTIONS.remove(player.getUUID());
 
         if (first == null || first.equals(clicked)) {
@@ -46,20 +66,24 @@ public final class DragChainConnection {
             return;
         }
 
-        DragChainRun.Run run = DragChainRun.plan(level, first, clicked);
-        if (run == null) {
+        if (level.getBlockState(first).getBlock() instanceof DragChainBlock) {
+            spend(player, held, DragChainRun.extendTo(level, first, clicked, available));
             return;
         }
 
-        int cost = run.positions().size();
-        if (!player.isCreative() && held.getCount() < cost) {
+        DragChainRun.Run run = DragChainRun.plan(level, first, clicked);
+
+        if (run == null || run.positions().size() > available) {
             return;
         }
 
         DragChainRun.build(level, run);
+        spend(player, held, run.positions().size());
+    }
 
+    private static void spend(Player player, ItemStack held, int count) {
         if (!player.isCreative()) {
-            held.shrink(cost);
+            held.shrink(count);
         }
     }
 }
